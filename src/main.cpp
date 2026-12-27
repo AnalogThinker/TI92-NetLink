@@ -16,7 +16,7 @@ extern const uint8_t netlink_bin_end[];
 
 // TI92-NetLink v1.16.1: unified OLED/WebUI fork of transport test + retained Web UI uploader.
 // Original v32 source is not modified.
-static volatile bool rawProbeEnabled=false;
+static volatile bool rawProbeEnabled=true;
 // Experimental SSH bridge: only the worker owns libssh session/channel.
 static ssh_session sshSession=nullptr;
 static ssh_channel sshChannel=nullptr;
