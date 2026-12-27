@@ -1,0 +1,1 @@
+Bundled TI-92+ ASM application `netlink.9xz` (21,045 bytes). Replace with a GCC4TI-built `netlink.9xz` and rebuild to update the offline installer. The assembler embeds this file using `.incbin "assets/netlink.9xz"`.

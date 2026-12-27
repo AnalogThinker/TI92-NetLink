@@ -1,0 +1,11 @@
+.pio/
+.vscode/
+*.log
+*.bak
+*.bin
+*.elf
+*.map
+*.uf2
+.DS_Store
+# Local secret configuration should be excluded if using an untracked override.
+# The public include/wifi_config.h is intentionally a placeholder, not a private credential file.
