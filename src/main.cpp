@@ -1060,7 +1060,7 @@ void setup(){
   configureBus();pinMode(BTN,INPUT_PULLUP);Serial.begin(115200);delay(1200);
   Wire.begin(SDA_PIN,SCL_PIN);Wire.setClock(100000);
   oledOK=oled.begin(SSD1306_SWITCHCAPVCC,0x3C);
-  mode=Mode::INSTALL;rawProbeEnabled=false;releaseBus();
+  mode=Mode::INSTALL;rawProbeEnabled=true;releaseBus();
   WiFi.persistent(false);WiFi.setAutoReconnect(true);
   loadNetwork();
   apSsid="TI92-NetLink-"+String((uint32_t)(ESP.getEfuseMac() & 0xFFFF),HEX);
