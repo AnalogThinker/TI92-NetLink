@@ -37,17 +37,26 @@ A 20–30 second clip showing a calculator connecting to a homelab SSH shell is 
 
 **Exact wiring:** [hardware/wiring.md](hardware/wiring.md). Read it before powering the adapter. This is a reference build, not a claim that arbitrary boards or pinouts are interchangeable.
 
-## Quick start
+## Quick start: from ESP32 to SSH on a TI-92+
 
-1. Assemble the adapter using [the wiring table](hardware/wiring.md). Verify continuity and common ground.
-2. Build `calculator/netlink.c` with GCC4TI and copy the resulting **`netlink.9xz`** to `assets/netlink.9xz`.
-3. Open this repository root as a PlatformIO project in VS Code. `platformio.ini` targets the Waveshare ESP32-S3-Zero with Arduino and LibSSH-ESP32.
-4. **Before flashing, replace the example AP and WebUI passwords** in `include/wifi_config.h` with unique values. Keep personal credentials out of commits. Home SSID is empty by default; configuration is stored in ESP32 NVS.
-5. Build and flash the ESP32. The `.S` file embeds the `.9xz` directly, without a Python build script.
-6. On the OLED, select **File Transfer** mode, then **Install NetLink**. Launch `main\netlink` on the calculator.
-7. In the calculator Apps menu, enter your Wi-Fi SSID and password, then create an SSH profile and approve the host key after independently checking its fingerprint.
+The NetLink calculator application is **already bundled inside the ESP32 firmware**. No PC-to-calculator transfer is required after flashing the adapter.
 
-**First-time install is not yet validated on a blank calculator.** If the offline installer fails, use the existing WebUI/TI-link transfer workflow and report the Serial log.
+1. **Flash the ESP32 firmware.** Build with PlatformIO for the Waveshare ESP32-S3-Zero, or use a verified board-specific release when available. The firmware embeds `assets/netlink.9xz`.
+2. **Connect the adapter** to the TI-92+ using [the wiring guide](hardware/wiring.md) and power it on.
+3. **Open the OLED submenu:** long-press the ESP32 button.
+4. **Install NetLink:** short-press to cycle to **Install NetLink**, then long-press to select. It checks for `main\netlink` and transfers the bundled app if absent.
+5. **Return to the OLED main screen** by selecting **Back**.
+6. **Enable Interactive Stream:** short-press the ESP32 button on the main screen to toggle from File Transfer to Interactive Stream.
+7. **Launch `main\netlink` on the calculator.** Open **APPS → Wi-Fi Settings** to configure your network, then create an SSH profile and connect.
+8. **Approve the SSH host key** on the calculator after independently checking the fingerprint against your server.
+
+**OLED button reference:** Main screen: **short = toggle mode**, **long = open submenu**. Submenu: **short = next item**, **long = select**.
+
+> **Experimental installer:** The bundled executable has been validated as a TI-92+ file, but a complete blank-calculator offline-install test is still pending. Please report results before treating this as plug-and-play.
+
+### For developers
+
+The full calculator source is in `calculator/netlink.c`. To change the app, rebuild it with GCC4TI, replace `assets/netlink.9xz`, then rebuild the ESP32 firmware. Native `.incbin` embedding requires no Python script.
 
 ## Different ESP32 board?
 
