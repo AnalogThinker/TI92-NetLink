@@ -1347,10 +1347,16 @@ void showHoldProgress(uint32_t elapsed){
         else if(!longPress){menuIndex=(menuIndex+1)%MENU_COUNT;showMenu();}
         else{
           switch(menuIndex){
-            case 0:
-              if(rawProbeEnabled){Serial.println("Install unavailable in Stream mode");showMenu();}
-              else {menuOpen=false;runInstall();delay(1000);showHome();}
+            case 0: {
+              const bool previousMode = rawProbeEnabled;
+              setStreamMode(false);
+              menuOpen = false;
+              runInstall();
+              delay(1000);
+              setStreamMode(previousMode);
+              showHome();
               break;
+            }
             case 1:detailsScreen=true;showDetails();break;
             case 2:showAbout();break;
             
