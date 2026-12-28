@@ -84,7 +84,7 @@ If the board cannot be reached, disconnect USB, hold **BOOT** while reconnecting
 
 ### 5. First-boot Wi-Fi
 
-With no saved Wi-Fi credentials, NetLink starts its fallback access point. Use the OLED to identify its SSID, then configure your network through the calculator app OR the adapter's WebUI. **Change the published default AP/WebUI credentials (default is admin/changeme, defined in include/wifi_config.h - recompilation needed after editing) and do not expose the WebUI to the Internet.** The WebUI uses HTTP authentication, not HTTPS.
+With no saved Wi-Fi credentials, NetLink starts its fallback access point. Use the OLED to identify its SSID, then configure your network through the calculator app OR the adapter's WebUI. **Change the published default AP/WebUI credentials (default is admin/admin, defined in include/wifi_config.h - recompilation needed after editing) and do not expose the WebUI to the Internet.** The WebUI uses HTTP authentication, not HTTPS.
 
 ### 6. File Transfer
 
