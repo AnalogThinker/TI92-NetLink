@@ -145,3 +145,4 @@ Have a TI-92 Plus talking to a Raspberry Pi, Proxmox host, or Linux server? Shar
 - Host-key approval is supported, but the WebUI is intended for a trusted local network only.
 - Firmware installation was validated on a 4 MB ESP32-S3 test board with the DIO factory image; other hardware is not yet validated.
 - License and third-party dependency obligations should be reviewed before broad redistribution.
+- DISCLAIMER: I don't have the amount of time I had back in my TIGCC days, therefore A.I. (Copilot) has been involved heavily in the making of this release.
