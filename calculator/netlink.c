@@ -540,7 +540,7 @@ static void nlDashboard(void){
   DrawLine(x+22,y+22,x+32,y+22,A_NORMAL);
   if(q->host[0])DrawStr(x+18,y+8,"ssh>",A_NORMAL);
   nlTileLabel(x+3,y+25,q->host[0]?(q->name[0]?q->name:"SSH"):"[EMPTY]",12);
-  if(q->host[0])nlTileLabel(x+3,y+33,q->host,12);
+  if(q->host[0])nlTileLabel(x+3,y+33,q->host,13);
  }
  FontSetSys(F_6x8);
  nlFooter("F1-F8: Quick Launch | HAND Edit | APPS Menu");
