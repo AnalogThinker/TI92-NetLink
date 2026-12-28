@@ -1,82 +1,118 @@
-# TI92-NetLink 📟 ↔ 🌐
+# TI92-NetLink 📟🌐
 
-### A 1990s graphing calculator. A modern SSH terminal. Your homelab, in your pocket.
+### Your 1990s calculator just got access to your homelab.
 
-**What if your TI-92 Plus could SSH into your Linux server, manage Wi-Fi, and install its own software, without a PC?** TI92-NetLink is an open hardware/software experiment that bridges the TI calculator link port to a tiny ESP32-S3 Wi-Fi adapter. Real calculator keys, real terminal sessions, real retro hardware.
+**Real SSH. Real Linux shells. On a TI-92 Plus.** TI92-NetLink connects the TI-92 Plus link port to a tiny ESP32-S3 Wi-Fi adapter, giving a classic calculator a modern network connection, a terminal, and a way to install its own companion app. No calculator-side compilation is needed to try the prebuilt release.
 
-> **Experimental community project.** Core SSH, profiles, calculator-side Wi-Fi configuration, WebUI transfers and recovery AP have been exercised on the author's hardware. The new offline installer and a fully blank-calculator onboarding flow still need end-to-end confirmation before being advertised as plug-and-play.
+> **Experimental community hardware project.** Tested on the author's ESP32-S3 setup; other boards need pin and flash-layout review. This is not a commercial product. Photos and build demonstrations are being added.
 
-<!-- Add real hero photo here: ![TI-92+ connected to homelab](media/hero.jpg) -->
+<!-- Add your actual photo: ![TI-92 Plus running SSH](media/hero.jpg) -->
 
-## What it can do
+## ✨ What it does
 
-- **SSH from a TI-92 Plus** to Linux and homelab systems through an ESP32-S3 bridge.
-- **Eight calculator-local SSH profiles** with quick-launch keys and stored host-key trust; new/changed host keys require calculator approval.
-- **Configure Wi-Fi from the calculator** with a symbol picker, password show/hide, DHCP and static network fields.
-- **Fallback access point and WebUI** for setup and recovery.
-- **Browse, upload and download calculator variables** from a browser over the local network.
-- **OLED and button controls** for mode selection, network status and SSH activity.
-- **Offline app installer (experimental):** bundle `assets/netlink.9xz` into ESP32 firmware, then select **Install NetLink** from the OLED menu. It checks for `main\netlink` and does not overwrite it.
+- **SSH terminal:** connect from the TI-92 Plus to Linux and homelab machines.
+- **Eight SSH profiles:** calculator-local profiles with F1–F8 quick launch and host-key approval.
+- **Calculator-side Wi-Fi settings:** SSID/password entry, symbol picker, DHCP/static settings.
+- **OLED + one button:** network status, operating modes, offline app installation.
+- **No PC needed to install the calculator app:** it is bundled into the ESP32 firmware.
+- **Browser file manager:** browse, upload, and download TI calculator variables over Wi-Fi.
+- **Recovery access point:** configure Wi-Fi when no saved network is available.
 
-## See it in action
+## 🚀 Quick start: no coding required
 
-| SSH terminal | Calculator Wi-Fi editor | Hardware + OLED |
-|---|---|---|
-| _Add real photo_ | _Add real photo_ | _Add real photo_ |
+### 1. Get the parts
 
-A 20–30 second clip showing a calculator connecting to a homelab SSH shell is the best demo for this project.
+- TI-92 Plus calculator with working link port
+- **Waveshare ESP32-S3-Zero**, 4 MB flash / 2 MB PSRAM reference configuration
+- **BSS138 two-channel bidirectional level-shifter module**
+- **SSD1306 128×64 I²C OLED**, 3.3 V compatible
+- Momentary pushbutton
+- **2.5 mm TRS** plug/cable for the calculator link port, wires and USB data cable
 
-## Hardware: start with these parts
+**Wire the hardware before using it:** see [the exact pinout and electrical cautions](hardware/wiring.md). Power off while wiring. Verify TRS tip/ring/sleeve with a multimeter. Do not connect calculator TIP or RING directly to 3.3 V or 5 V.
 
-- TI-92 Plus with working link port
-- Waveshare ESP32-S3-Zero (the tested target; **4 MB flash** configuration)
-- BSS138 bidirectional level-shifter module
-- 128×64 SSD1306 I²C OLED (address 0x3C)
-- Momentary push button
-- 2.5 mm TRS TI link connector/cable, wires, and suitable power
+### 2. Download the prebuilt firmware
 
-**Exact wiring:** [hardware/wiring.md](hardware/wiring.md). Read it before powering the adapter. This is a reference build, not a claim that arbitrary boards or pinouts are interchangeable.
+Open **[GitHub Releases](https://github.com/AnalogThinker/TI92-NetLink/releases)** and download the **v1.17.2 factory DIO binary**:
 
-## Quick start: from ESP32 to SSH on a TI-92+
+`TI92-NetLink-v1.17.2-Factory-DIO.bin`
 
-The NetLink calculator application is **already bundled inside the ESP32 firmware**. No PC-to-calculator transfer is required after flashing the adapter.
+This is a **complete merged firmware image**, including the ESP32 bootloader, custom partition table, NetLink firmware and bundled `netlink.9xz`. **Do not use PlatformIO's application-only `firmware.bin` for a blank chip.**
 
-1. **Flash the ESP32 firmware.** Build with PlatformIO for the Waveshare ESP32-S3-Zero, or use a verified board-specific release when available. The firmware embeds `assets/netlink.9xz`.
-2. **Connect the adapter** to the TI-92+ using [the wiring guide](hardware/wiring.md) and power it on.
-3. **Open the OLED submenu:** long-press the ESP32 button.
-4. **Install NetLink:** short-press to cycle to **Install NetLink**, then long-press to select. It checks for `main\netlink` and transfers the bundled app if absent.
-5. **Return to the OLED main screen** by selecting **Back**.
-6. **Enable Interactive Stream:** short-press the ESP32 button on the main screen to toggle from File Transfer to Interactive Stream.
-7. **Launch `main\netlink` on the calculator.** Open **APPS → Wi-Fi Settings** to configure your network, then create an SSH profile and connect.
-8. **Approve the SSH host key** on the calculator after independently checking the fingerprint against your server.
+> If the release is not visible yet, it has not been published. Build from source using the instructions below instead.
 
-**OLED button reference:** Main screen: **short = toggle mode**, **long = open submenu**. Submenu: **short = next item**, **long = select**.
+### 3. Flash from your browser
 
-> **Experimental installer:** The bundled executable has been validated as a TI-92+ file, but a complete blank-calculator offline-install test is still pending. Please report results before treating this as plug-and-play.
+1. Connect the ESP32-S3 to your Windows/Linux/macOS computer with a **USB data cable**.
+2. Open **[ESPWebTool](https://esp.huhn.me/)** in Chrome or Edge.
+3. Click **Connect** and select the ESP32 serial port.
+4. Click **Add File**, select `TI92-NetLink-v1.17.2-Factory-DIO.bin`.
+5. Set flash address to **`0x0000`** (the merged image starts at zero).
+6. Click **Program**. Wait for **Done**, then reset or reconnect the ESP32.
 
-### For developers
+If the board cannot be reached, disconnect USB, hold **BOOT** while reconnecting, release BOOT and retry. A complete flash erase removes all saved settings; do it only if you intend a fresh installation.
 
-The full calculator source is in `calculator/netlink.c`. To change the app, rebuild it with GCC4TI, replace `assets/netlink.9xz`, then rebuild the ESP32 firmware. Native `.incbin` embedding requires no Python script.
+**Reference release image settings:** ESP32-S3, 4 MB flash, **DIO / 40 MHz**, offset `0x0000`. A QIO/80 MHz merged image failed to boot in the author's browser-flash test; DIO/40 MHz booted successfully.
 
-## Different ESP32 board?
+### 4. Install the app on the calculator
 
-The `platformio.ini` environment is board-specific. Change `board = waveshare_esp32_s3_zero` to a supported PlatformIO board and confirm its flash size, partitions, USB mode, PSRAM, GPIO availability, I²C pins, and boot strapping restrictions. Then update GPIO definitions in `src/main.cpp` to match your wiring. **Do not assume the current 4 MB partition file fits a different flash layout.** The current project uses `board_build.partitions = partitions.csv`; review and adapt the included `partitions.csv` before attempting a build for another board.
+1. Connect the wired adapter to the TI-92 Plus and power both devices.
+2. On the adapter, **long-press** the button to open the OLED menu.
+3. Short-press to highlight **Install NetLink**, then **long-press** to select it.
+4. The adapter temporarily enters File Transfer mode, checks `main\netlink`, installs it only if absent, and returns to its previous mode.
+5. The firmware starts in **Interactive Stream** mode by default. Confirm the OLED says `MODE: INTERACTIVE`.
+6. On the calculator, launch `main\netlink`.
+7. In the calculator app, open **APPS → Wi-Fi Settings** to configure the network, then create/select an SSH profile and connect.
 
-## Repository map
+**Already installed?** The installer deliberately does not overwrite `main\netlink`. Back up and delete the existing variable first if you need to reinstall it.
 
-- `src/main.cpp`: ESP32 firmware
-- `src/embedded_netlink.S`: native binary embedding via `.incbin`
-- `assets/netlink.9xz`: calculator executable, provided by builder
-- `calculator/netlink.c`: full GCC4TI calculator app source
-- `hardware/wiring.md`: electrical connections and safety checks
-- `docs/known-issues.md`: current limitations and testing status
+### 5. First-boot Wi-Fi
 
-## Security and limitations
+With no saved Wi-Fi credentials, NetLink starts its fallback access point. Use the OLED to identify its SSID, then configure your network through the calculator app or the adapter's WebUI. **Change the published default AP/WebUI credentials and do not expose the WebUI to the Internet.** The WebUI uses HTTP authentication, not HTTPS.
 
-This is hobbyist experimental firmware, **not a hardened security appliance**. WebUI authentication uses HTTP, and stored calculator profiles may contain plaintext passwords. Keep it on a trusted network; never expose the WebUI directly to the Internet. Change AP/WebUI defaults before use. Fingerprint trust is designed to detect changed SSH server keys, not to replace independent first-use verification.
+## 🔌 Reference wiring
 
-## Join in
+| Function | ESP32 GPIO / connection |
+|---|---|
+| TI TIP | GPIO4 → BSS138 LV1/HV1 → TIP |
+| TI RING | GPIO5 → BSS138 LV2/HV2 → RING |
+| TI SLEEVE | GND (common ground) |
+| BSS138 LV and HV supply | Both 3.3 V in tested prototype |
+| BSS138 GND | GND |
+| OLED SDA / SCL | GPIO8 / GPIO9 |
+| OLED VCC / GND | 3.3 V / GND |
+| Pushbutton | GPIO6 → button → GND |
 
-Have a TI-92 Plus gathering dust? Build an adapter, show us your calculator talking to your homelab, and open an issue or pull request. Terminal rendering, link reliability, installation UX, documentation, and board ports are all welcome contributions.
+**Read [hardware/wiring.md](hardware/wiring.md) before soldering.** The module labeling and 2.5 mm connector contacts must be verified on your parts.
 
-**Status:** experimental source preview. Prebuilt releases will be added after the offline installer and clean first-boot flow pass hardware testing. License to be selected by the maintainer before accepting contributions.
+<!-- Add real photos here: ![Adapter wiring](media/hardware.jpg) -->
+
+## 🛠 Build from source / modify the hardware
+
+The repository includes both software components:
+
+- `src/main.cpp`: ESP32-S3 firmware
+- `src/embedded_netlink.S` + `assets/netlink.9xz`: native binary embedding of the calculator app
+- `calculator/netlink.c`: GCC4TI calculator application source
+- `boards/waveshare_esp32_s3_zero.json`: custom PlatformIO board definition
+- `platformio.ini` + `partitions.csv`: ESP32 toolchain and flash layout
+
+**ESP32 build:** Install Git, VS Code and the PlatformIO IDE extension. Clone this repository, open its root in VS Code, and select **PlatformIO: Build**. The build automatically includes `assets/netlink.9xz`; no custom Python conversion script is needed. The application binary appears under `.pio/build/waveshare_s3_ssh_test/firmware.bin`.
+
+**Calculator build:** The source is available in `calculator/netlink.c` for GCC4TI developers. The prebuilt ESP32 image already contains the compiled calculator app; ordinary users do not need GCC4TI.
+
+**Different ESP32 board?** Adjust the PlatformIO `board` entry and project-local board JSON, check flash size/PSRAM and partition layout, then remap GPIO4/5/6/8/9 to your wiring. Rebuild and validate on your actual board. The prebuilt release is **not** universal across ESP32-S3 boards.
+
+**Creating a factory image:** use the bootloader, partition table and app binaries from one successful PlatformIO build, at the offsets from that build's upload log. For the tested ESP32-S3 layout these were `0x0`, `0x8000`, `0x10000`. Merge with Espressif esptool using **DIO / 40 MHz / 4 MB** and flash the merged image at `0x0`.
+
+## 📸 Show us your setup
+
+Have a TI-92 Plus talking to a Raspberry Pi, Proxmox host, or Linux server? Share a photo or a short demo! Contributions to terminal rendering, documentation, hardware layouts, and additional board targets are welcome through Issues and Pull Requests.
+
+## ⚠️ Notes
+
+- Experimental firmware. Back up calculator variables before transfers or reinstalling.
+- SSH profiles and stored passwords on the calculator are not encrypted at rest; use appropriate test accounts.
+- Host-key approval is supported, but the WebUI is intended for a trusted local network only.
+- Firmware installation was validated on a 4 MB ESP32-S3 test board with the DIO factory image; other hardware is not yet validated.
+- License and third-party dependency obligations should be reviewed before broad redistribution.
