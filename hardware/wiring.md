@@ -18,13 +18,4 @@
 
 **Important:** Both sides of the BSS138 module are supplied with **3.3 V in the tested prototype**; this is not a universal 5 V level-shifting recipe. The calculator link lines are open-drain style; verify that neither side is driven high against another device. Do not connect TIP/RING to power. Verify the 2.5 mm TRS connector with continuity before plugging it into the calculator.
 
-The onboard ESP32-S3-Zero RGB LED uses GPIO21. OLED is 128×64 I²C at 0x3C in this prototype.
-
-## Photos needed before public hardware release
-
-1. Front and back of assembled adapter, with GPIO labels readable.
-2. Close-up of BSS138 board showing LV1/LV2/HV1/HV2, LV/HV/GND.
-3. TRS plug or breakout clearly showing TIP/RING/SLEEVE.
-4. One wide shot showing ESP32, button, OLED, and calculator together.
-
-No generic schematic should be substituted for a continuity-verified photo of the actual build.
+OLED is 128×64 I²C at 0x3C in this prototype.
