@@ -77,14 +77,23 @@ If the board cannot be reached, disconnect USB, hold **BOOT** while reconnecting
 3. Short-press to highlight **Install NetLink**, then **long-press** to select it.
 4. The adapter temporarily enters File Transfer mode, checks `main\netlink`, installs it only if absent, and returns to its previous mode.
 5. The firmware starts in **Interactive Stream** mode by default. Confirm the OLED says `MODE: INTERACTIVE`.
-6. On the calculator, launch `main\netlink`.
+6. On the calculator, launch `netlink()`.
 7. In the calculator app, open **APPS → Wi-Fi Settings** to configure the network, then create/select an SSH profile and connect.
 
 **Already installed?** The installer deliberately does not overwrite `main\netlink`. Back up and delete the existing variable first if you need to reinstall it.
 
 ### 5. First-boot Wi-Fi
 
-With no saved Wi-Fi credentials, NetLink starts its fallback access point. Use the OLED to identify its SSID, then configure your network through the calculator app or the adapter's WebUI. **Change the published default AP/WebUI credentials and do not expose the WebUI to the Internet.** The WebUI uses HTTP authentication, not HTTPS.
+With no saved Wi-Fi credentials, NetLink starts its fallback access point. Use the OLED to identify its SSID, then configure your network through the calculator app OR the adapter's WebUI. **Change the published default AP/WebUI credentials (default is admin/changeme, defined in include/wifi_config.h - recompilation needed after editing) and do not expose the WebUI to the Internet.** The WebUI uses HTTP authentication, not HTTPS.
+
+### 6. File Transfer
+
+You can browse the ESP32's IP address (check the OLED display or on the Calculator's NetLink app WiFi details).
+Make sure the ESP is in File Transfer mode. you can change this from the WebUI or simply by a short press of the button.
+Calculator must be on the Home screen.
+On the browser, Navigate to the file transfer tab. You can now refresh the current folder, upload and download files. Limited size to 32kb for now, no delete option. Just another proof of concept!
+
+
 
 ## 🔌 Reference wiring
 
