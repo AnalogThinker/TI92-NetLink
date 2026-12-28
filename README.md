@@ -2,7 +2,7 @@
 
 ### Your 1990s calculator just got access to your homelab.
 
-**Real SSH. Real Linux shells. On a TI-92 Plus.** TI92-NetLink connects the TI-92 Plus link port to a tiny ESP32-S3 Wi-Fi adapter, giving a classic calculator a modern network connection, a terminal, and a way to install its own companion app. No calculator-side compilation is needed to try the prebuilt release.
+**Real SSH. Real Linux shells. On a TI-92 Plus.** TI92-NetLink connects the TI-92 Plus (or Voyage 200) link port to a tiny ESP32-S3 Wi-Fi adapter, giving a classic calculator a modern network connection, a terminal, and a way to install its own companion app. No calculator-side compilation is needed to try the prebuilt release.
 
 > **Experimental community hardware project.** Tested on the author's ESP32-S3 setup; other boards need pin and flash-layout review. This is not a commercial product. More build documentation and demonstrations are being added.
 
@@ -12,7 +12,7 @@
 
 ## ✨ What it does
 
-- **SSH terminal:** connect from the TI-92 Plus to Linux and homelab machines.
+- **SSH terminal:** connect from the TI-92 Plus (or Voyage 200) to Linux and homelab machines.
 - **Eight SSH profiles:** calculator-local profiles with F1–F8 quick launch and host-key approval.
 - **Calculator-side Wi-Fi settings:** SSID/password entry, symbol picker, DHCP/static settings.
 - **OLED + one button:** network status, operating modes, offline app installation.
@@ -22,7 +22,7 @@
 
 ## 📸 See it working
 
-### A real Linux SSH session on a TI-92 Plus
+### A real Linux SSH session on a TI-92 Plus (and Voyage 200)
 
 ![TI-92 Plus displaying a live SSH terminal session](media/03-terminal.jpg)
 
@@ -146,3 +146,5 @@ Have a TI-92 Plus talking to a Raspberry Pi, Proxmox host, or Linux server? Shar
 - Firmware installation was validated on a 4 MB ESP32-S3 test board with the DIO factory image; other hardware is not yet validated.
 - License and third-party dependency obligations should be reviewed before broad redistribution.
 - DISCLAIMER: I don't have the amount of time I had back in my TIGCC days, therefore A.I. (Copilot) has been involved heavily in the making of this release.
+- Compatibility Note: Voyage 200 is untested, but likely works out of the box. The regular Ti92 (non Plus) however is unlikely to work without a full rework of the Calculator companion app.
+
