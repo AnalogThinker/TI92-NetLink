@@ -4,9 +4,11 @@
 
 **Real SSH. Real Linux shells. On a TI-92 Plus.** TI92-NetLink connects the TI-92 Plus link port to a tiny ESP32-S3 Wi-Fi adapter, giving a classic calculator a modern network connection, a terminal, and a way to install its own companion app. No calculator-side compilation is needed to try the prebuilt release.
 
-> **Experimental community hardware project.** Tested on the author's ESP32-S3 setup; other boards need pin and flash-layout review. This is not a commercial product. Photos and build demonstrations are being added.
+> **Experimental community hardware project.** Tested on the author's ESP32-S3 setup; other boards need pin and flash-layout review. This is not a commercial product. More build documentation and demonstrations are being added.
 
-<!-- Add your actual photo: ![TI-92 Plus running SSH](media/hero.jpg) -->
+![TI-92 Plus connected to the TI92-NetLink ESP32-S3 adapter](media/01-hero.jpg)
+
+*The TI-92 Plus and the ESP32-S3 NetLink prototype, connected over the original calculator link port.*
 
 ## ✨ What it does
 
@@ -17,6 +19,20 @@
 - **No PC needed to install the calculator app:** it is bundled into the ESP32 firmware.
 - **Browser file manager:** browse, upload, and download TI calculator variables over Wi-Fi.
 - **Recovery access point:** configure Wi-Fi when no saved network is available.
+
+## 📸 See it working
+
+### A real Linux SSH session on a TI-92 Plus
+
+![TI-92 Plus displaying a live SSH terminal session](media/03-terminal.jpg)
+
+### Eight SSH profiles with F1–F8 quick launch
+
+![TI92-NetLink calculator SSH session manager](media/04-menu.jpg)
+
+### OLED status and one-button controls
+
+![TI92-NetLink OLED status display](media/05-OLED.jpg)
 
 ## 🚀 Quick start: no coding required
 
@@ -85,7 +101,11 @@ With no saved Wi-Fi credentials, NetLink starts its fallback access point. Use t
 
 **Read [hardware/wiring.md](hardware/wiring.md) before soldering.** The module labeling and 2.5 mm connector contacts must be verified on your parts.
 
-<!-- Add real photos here: ![Adapter wiring](media/hardware.jpg) -->
+### The breadboard prototype
+
+![ESP32-S3, BSS138 level shifter, button and OLED wired on a breadboard](media/02-hardware.jpg)
+
+*This photograph shows the tested prototype. Follow the wiring table and [hardware notes](hardware/wiring.md), not wire colors alone.*
 
 ## 🛠 Build from source / modify the hardware
 
