@@ -40,7 +40,7 @@
 
 - TI-92 Plus calculator with working link port
 - **Waveshare ESP32-S3-Zero**, 4 MB flash / 2 MB PSRAM reference configuration
-- **BSS138 two-channel bidirectional level-shifter module**
+- **[OPTIONAL] BSS138 two-channel bidirectional level-shifter module**, I realized this can be replaced by a pair of 330 Ohm resistors, it works just as good!
 - **SSD1306 128×64 I²C OLED**, 3.3 V compatible
 - Momentary pushbutton
 - **2.5 mm TRS** plug/cable for the calculator link port, wires and USB data cable
