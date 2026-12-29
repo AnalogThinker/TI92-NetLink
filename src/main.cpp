@@ -14,7 +14,7 @@ extern const uint8_t netlink_bin_end[];
 #include "libssh_esp32.h"
 #include <libssh/libssh.h>
 
-// TI92-NetLink v1.16.1: unified OLED/WebUI fork of transport test + retained Web UI uploader.
+// TI92-NetLink v1.18.0: unified OLED/WebUI fork of transport test + retained Web UI uploader.
 // Original v32 source is not modified.
 static volatile bool rawProbeEnabled=true;
 // Experimental SSH bridge: only the worker owns libssh session/channel.
@@ -245,7 +245,7 @@ void status(const String &s){
   state=s;Serial.println(s);
   if(!oledOK)return;
   oled.clearDisplay();oled.setTextColor(SSD1306_WHITE);oled.setTextSize(1);
-  oled.setCursor(0,0);oled.println("TI92-NetLink v1.16.1");
+  oled.setCursor(0,0);oled.println("TI92-NetLink v1.18.0");
   oled.drawLine(0,11,127,11,SSD1306_WHITE);
   oled.setCursor(0,19);oled.println("Calculator link");
   oled.setCursor(0,32);oled.println(s.substring(0,21));
@@ -739,11 +739,11 @@ String pageHead(const char *title){
     "<title>TI92-NetLink</title><style>body{font:16px system-ui;background:#101827;color:#ecf4ff;max-width:760px;margin:25px auto;padding:16px}"
     "a{color:#81d4fa}nav a{margin-right:18px}section{background:#1e2b40;border-radius:12px;padding:18px;margin:18px 0}"
     "input,select,button{padding:10px;margin:6px 0;max-width:100%;box-sizing:border-box}label{display:block;margin-top:10px}"
-    "button{background:#4da6ff;border:0;border-radius:6px}small{color:#c0c9d6}</style><h1>TI92-NetLink</h1>"
-    "<nav><a href='/'>Dashboard</a><a href='/network'>Network</a><a href='/files'>Files</a></nav><section>"+
+    "button{background:#4da6ff;border:0;border-radius:6px}small{color:#c0c9d6}.modebar{display:flex;flex-wrap:wrap;gap:8px}.modebar button{cursor:pointer}.mode-on{background:#4da6ff;color:#07192c;font-weight:800;border:2px solid #a9dcff}.mode-off{background:#314e70;color:#a7b8cb;font-weight:400;opacity:.7}.mode-notice{background:#283341;color:#b4bfcb;border:1px solid #526071;padding:16px;border-radius:8px;margin-top:16px}</style><h1>TI92-NetLink</h1>"
+    "<nav><a href='/'>Dashboard</a><a href='/network'>Network</a></nav><section>"+
     (title[0]?String("<h2>")+title+"</h2>":String(""));
 }
-String pageEnd(){return "</section><small>TI92-NetLink v1.16.1</small></html>";}
+String pageEnd(){return "</section><small>TI92-NetLink v1.18.0</small></html>";}
 const char* typeLabel(uint8_t t){
   switch(t){
     case 0x00:return "EXPR";case 0x04:return "LIST";case 0x06:return "MAT";
@@ -766,7 +766,7 @@ String uploadErrorPage(const String &reason){
     "<p style='background:#5b2a31;border:1px solid #ff8b8b;padding:14px;border-radius:8px'>"
     "&#9888; "+htmlEscape(reason)+"</p>"+
     "<p>No overwrite was authorized. If a transfer had already started, check VAR-LINK before retrying.</p>"+
-    "<p><a href='/files' style='display:inline-block;padding:10px;background:#315e84;border-radius:6px;color:white'>Back to Files</a></p>"+
+    "<p><a href='/' style='display:inline-block;padding:10px;background:#315e84;border-radius:6px;color:white'>Back to Dashboard</a></p>"+
     pageEnd();
 }
 static void setStreamMode(bool enabled){
@@ -790,16 +790,6 @@ void setupWeb(){
       menuOpen=false;detailsScreen=false;showHome();
       web.sendHeader("Location","/",true);web.send(303,"text/plain","Mode updated");
     });
-    web.on("/",HTTP_GET,[](){
-    if(!authorized())return;
-    String h=pageHead("Dashboard");
-      h+="<h3>Operating mode: <strong>"+String(rawProbeEnabled?"Interactive Stream":"File Transfer")+"</strong></h3>";
-      h+="<form method='post' action='/mode'><button name='mode' value='file'>Mode 1: File Transfer</button> ";
-      h+="<button name='mode' value='stream'>Mode 2: Interactive Stream</button></form>";
-      h+=rawProbeEnabled?"<p>Files and Install/Check are unavailable in Interactive Stream mode.</p>":
-        "<p><a href='/files'>Browse Calculator Files</a></p>";
-    web.send(200,"text/html",h+pageEnd());
-  });
   web.on("/network",HTTP_GET,[](){
     if(!authorized())return;
     String h=pageHead("Network settings");
@@ -840,15 +830,24 @@ void setupWeb(){
     web.send(200,"text/html",pageHead("Saved")+"<p>Settings saved. Rebooting. Reconnect using the new address or fallback AP.</p>"+pageEnd());
     delay(300);ESP.restart();
   });
-  web.on("/files",HTTP_GET,[](){
+  web.on("/",HTTP_GET,[](){
     if(!authorized())return;
-    if(rawProbeEnabled){web.send(409,"text/html",modeDenied());return;}
+    String dashboard=pageHead("Dashboard");
+    dashboard+="<h3>Operating mode: <strong>"+String(rawProbeEnabled?"Interactive Stream":"File Transfer")+"</strong></h3>";
+    dashboard+="<form method='post' action='/mode' class='modebar'>";
+    dashboard+=String("<button class='")+(rawProbeEnabled?"mode-off":"mode-on")+"' name='mode' value='file'>Mode 1: File Transfer</button> ";
+    dashboard+=String("<button class='")+(rawProbeEnabled?"mode-on":"mode-off")+"' name='mode' value='stream'>Mode 2: Interactive Stream</button></form>";
+    if(rawProbeEnabled){
+      dashboard+="<div class='mode-notice'>Current mode is for SSH and Configuration app. File transfer mode not active in this mode.</div>";
+      web.send(200,"text/html",dashboard+pageEnd());return;
+    }
+    dashboard+="<hr><h3>Calculator Files</h3>";
     String requested=web.arg("folder");
     bool root=requested.isEmpty();
     if(!root && (!validFolder(requested)||!folderKnown(requested))){
-      web.send(404,"text/html",pageHead("Folder not found")+"<p><a href='/files'>Back to folders</a></p>"+pageEnd());return;
+      web.send(404,"text/html",pageHead("Folder not found")+"<p><a href='/'>Back to folders</a></p>"+pageEnd());return;
     }
-    String h=pageHead(root?"Calculator folders":"");
+    String h=dashboard;
     if(root){
       if(!foldersReady){
         if(!runDirectory(false)||!directoryLayoutValid){
@@ -862,17 +861,17 @@ void setupWeb(){
         h+="<table style='width:100%;text-align:left'><tr><th>Name</th><th>Type</th><th>Status</th></tr>";
         for(uint16_t i=0;i<folderCount;i++){
           const WebDirEntry &f=folders[i];
-          h+="<tr><td><a href='/files?folder="+htmlEscape(String(f.name))+"'>&#128193; "+htmlEscape(String(f.name))+"</a></td><td>FOLDER</td><td>"+attrLabel(f.attr)+"</td></tr>";
+          h+="<tr><td><a href='/?folder="+htmlEscape(String(f.name))+"'>&#128193; "+htmlEscape(String(f.name))+"</a></td><td>FOLDER</td><td>"+attrLabel(f.attr)+"</td></tr>";
         }
         h+="</table>";
         if(foldersOverflow)h+="<p>Folder list truncated; actions disabled for omitted folders.</p>";
       }else h+="<p>Click Refresh folders to discover calculator folders.</p>";
       web.send(200,"text/html",h+pageEnd());return;
     }
-    h+="<p><a href='/files'>&larr; All folders</a></p>";
+    h+="<p><a href='/'>&larr; All folders</a></p>";
     if(!webDirReady || !requested.equalsIgnoreCase(currentFolder)){
       if(!runDirectory(true,requested)||!directoryLayoutValid){
-        web.send(503,"text/html",pageHead("Folder scan failed")+"<p>Calculator did not return this folder.</p><a href='/files'>Back</a>"+pageEnd());return;
+        web.send(503,"text/html",pageHead("Folder scan failed")+"<p>Calculator did not return this folder.</p><a href='/'>Back</a>"+pageEnd());return;
       }
     }
     h+="<p>Calculator must be on and idle. Uploads target this folder.</p>";
@@ -903,6 +902,12 @@ void setupWeb(){
       h+="</p>";
     }
     web.send(200,"text/html",h+pageEnd());
+  });
+  web.on("/files",HTTP_GET,[](){
+    if(!authorized())return;
+    String folder=web.arg("folder");
+    web.sendHeader("Location",folder.isEmpty()?"/":("/?folder="+folder),true);
+    web.send(303,"text/plain","Moved to Dashboard");
   });
   web.on("/files/upload",HTTP_POST,[](){
     if(!authorized())return;
@@ -957,10 +962,10 @@ void setupWeb(){
     if(!ok || !directoryLayoutValid){
       web.send(503,"text/html",pageHead("Scan failed")+
         "<p>Calculator did not return a valid directory. Check power, cable and idle state.</p>"
-        "<p><a href='/files'>Back to files</a></p>"+pageEnd());
+        "<p><a href='/'>Back to Dashboard</a></p>"+pageEnd());
       return;
     }
-    web.sendHeader("Location",folder.isEmpty()?"/files":("/files?folder="+folder),true);
+    web.sendHeader("Location",folder.isEmpty()?"/":("/?folder="+folder),true);
     web.send(303,"text/plain","Scan complete");
   });
   web.onNotFound([](){if(!authorized())return;web.send(404,"text/plain","Not found");});
@@ -986,7 +991,7 @@ void showHome(){
     if(ssid.length()>12)ssid=ssid.substring(0,11)+"~";
     String wifiFlag=connected?"Ok":showAp?"Ok":((uint32_t)(millis()-wifiBootAt)>20000UL && !wifiStarted?"X":((millis()/500)%2?"o":" "));
     oled.clearDisplay();oled.setTextColor(SSD1306_WHITE);oled.setTextSize(1);
-    oled.setCursor(0,0);oled.println("NetLink v1.17");
+    oled.setCursor(0,0);oled.println("NetLink v1.18.0");
     if(sshConnected && ((millis()/500UL)&1U))oled.fillCircle(124,4,3,SSD1306_WHITE);
     oled.setCursor(0,9);oled.print("WiFi: ");oled.println(connected?"Connected":showAp?"AP Active":"Offline");
     oled.setCursor(0,18);oled.print("SSID: ");oled.println(ssid);
@@ -1071,7 +1076,7 @@ void setup(){
   libssh_begin();
   BaseType_t sshTaskResult=xTaskCreatePinnedToCore(sshWorker,"sshWorker",24576,nullptr,2,&sshWorkerHandle,1);
   Serial.printf("SSH worker creation: %s\n",sshTaskResult==pdPASS?"OK":"FAILED");
-  Serial.println("TI92-NetLink v1.17 offline installer ready");
+  Serial.println("TI92-NetLink v1.18.0 offline installer ready");
   Serial.println("Serial console commands removed; diagnostics remain enabled.");
 }
 
@@ -1236,14 +1241,10 @@ void showHoldProgress(uint32_t elapsed){
     }else if(type=='H' && len==0){
       terminalSession=true;terminalSeq=seq;terminalPendingLen=0;
       if(sshConnected){
-        // Calculator reconnect: discard stale shell bytes and request a clean prompt.
-        uint8_t discard[64];while(sshPopRx(discard,sizeof(discard))){}
+        // Preserve queued SSH startup output for the calculator.
         String identity=sshIdentity;
         if(identity.length()>60)identity=identity.substring(0,60);
         e=terminalReply('I',seq,(const uint8_t*)identity.c_str(),(uint8_t)identity.length());
-        // CRLF then Ctrl-C asks readline for a clean prompt without keeping
-        // the previous partially edited command line.
-        const uint8_t resetInput[]={3};sshPushTx(resetInput,sizeof(resetInput));
       }else{
         const char *g="NetLink echo mode";
         e=terminalReply('I',seq,(const uint8_t*)g,(uint8_t)strlen(g));
