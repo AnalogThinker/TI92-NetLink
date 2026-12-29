@@ -5,7 +5,7 @@
 #include <string.h>
 #include <stdio.h>
 
-/* NetLink terminal v4.2: fixed-cell 4x6 and framebuffer scroll. */
+/* NetLink terminal v4.4.3 experimental: VT cursor/erase/insert and fast scroll. */
 #define COLS 56
 #define ROWS 16
 static unsigned char seq=0;
@@ -36,6 +36,12 @@ static short footerNeedsRestore=0;
 static char lines[ROWS][COLS+1];
 static int cx=0,cy=0;
 static unsigned char dirty[ROWS];
+static unsigned char inverse[ROWS][COLS];
+
+static int savedCx=0,savedCy=0;
+static int scrollTop=0,scrollBottom=ROWS-1;
+static unsigned char renditionInverse=0;
+static unsigned char ansiArgCount=0;
 static int allDirty=0;
 static int live=0;
 static int ledOn=0;
@@ -47,6 +53,49 @@ static unsigned char wrapPending=0;
 static const unsigned char ledOutline[8]={
   0x3C,0x42,0x81,0x81,0x81,0x81,0x42,0x3C
 };
+static const char symbolChars[]="!@#$%^&*()-_=+[]{};:'\"\\|,./<>?~`";
+#define SYMBOL_COLS 8
+static int symbolActive=0, symbolPos=0;
+/* Popup paints once. Arrow movement only repaints the two changed cells. */
+static void paintLed(void);
+static void symbolCell(int i){
+  char label[4];
+  int x=12+(i%SYMBOL_COLS)*28,y=24+(i/SYMBOL_COLS)*16,j;
+  FontSetSys(F_6x8);
+  /* Clear this cell only, not the whole popup. */
+  for(j=0;j<9;j++)DrawLine(x,y+j,x+23,y+j,A_REVERSE);
+  label[0]=(i==symbolPos)?'[':' ';
+  label[1]=symbolChars[i];
+  label[2]=(i==symbolPos)?']':' ';
+  label[3]=0;
+  DrawStr(x,y,label,A_NORMAL);
+}
+static void drawSymbolGrid(void){
+  int i,n=(int)strlen(symbolChars);
+  FontSetSys(F_6x8);
+  ClrScr();
+  DrawLine(0,0,239,0,A_NORMAL);DrawLine(0,127,239,127,A_NORMAL);
+  DrawLine(0,0,0,127,A_NORMAL);DrawLine(239,0,239,127,A_NORMAL);
+  DrawLine(0,13,239,13,A_NORMAL);DrawLine(0,108,239,108,A_NORMAL);
+  DrawStr(6,3,"NETLINK | SYMBOLS",A_NORMAL);
+  if(symbolActive)paintLed();
+  for(i=0;i<n;i++)symbolCell(i);
+  FontSetSys(F_4x6);
+  DrawStr(6,114,"ARROWS: Select | ENTER: Insert | ESC: Back",A_NORMAL);
+  FontSetSys(F_6x8);
+}
+static void symbolMove(short k){
+  int n=(int)strlen(symbolChars),next=symbolPos,old=symbolPos;
+  if(k==KEY_LEFT)next=(next+n-1)%n;
+  if(k==KEY_RIGHT)next=(next+1)%n;
+  if(k==KEY_UP && next>=SYMBOL_COLS)next-=SYMBOL_COLS;
+  if(k==KEY_DOWN && next+SYMBOL_COLS<n)next+=SYMBOL_COLS;
+  if(next!=old){symbolPos=next;symbolCell(old);symbolCell(next);}
+}
+static void hideCursor(void);
+static void drawUI(void);
+static unsigned char popupLCD[3840];
+static int nlPickSymbol(void);
 /* AMS keyboard events; Diamond+A..Z becomes Ctrl+A..Z.
    Unknown non-ASCII codes are sent as diagnostics, never as text. */
 static void scanKeys(void){
@@ -65,7 +114,28 @@ static void scanKeys(void){
   /* Any resolved key combination consumes the pending modifier. */
   modifierLatched=0;
   footerNeedsRestore=1;
+  if(symbolActive){
+    if(k==KEY_ENTER || k==KEY_ESC){
+      if(k==KEY_ENTER)enqueueKey((unsigned char)symbolChars[symbolPos]);
+      symbolActive=0;
+      allDirty=1;
+      drawUI();
+      return;
+    }
+    symbolMove(k);
+    return;
+  }
   if(k==KEY_ESC){exitRequested=1;return;}
+  if(k==266){
+    symbolActive=1;symbolPos=0;
+    hideCursor();drawSymbolGrid();
+    return;
+  }
+  if(k==258){enqueueKey(9);return;}
+    if(k>=KEY_F1 && k<=KEY_F8){
+      static const char *codes[8]={"\033OP","\033OQ","\033OR","\033OS","\033[15~","\033[17~","\033[18~","\033[19~"};
+      const char *p=codes[k-KEY_F1];while(*p)enqueueKey((unsigned char)*p++);return;
+    }
   if(debugCode)return;
   if(k==KEY_ENTER || k==13){enqueueKey('\r');return;}
   if(k==257){enqueueKey(0x7f);return;}
@@ -175,10 +245,12 @@ static void drawUI(void){
   DrawStr(5,3,sessionTitle,A_NORMAL);
   paintLed();
   for(i=0;i<ROWS;i++)drawTextRow(i);
-  DrawStr(180,118,"ESC: Exit",A_NORMAL);
+  FontSetSys(F_4x6);
+  DrawStr(4,118,"MODE: Symbols | STO: Tab | ESC: Exit",A_NORMAL);
 }
 static void repaintRows(void){
   int i,j;
+  if(symbolActive)return;
   hideCursor();
   for(i=0;i<ROWS;i++){
     if(!allDirty && !dirty[i])continue;
@@ -192,7 +264,8 @@ static void repaintRows(void){
 static void refreshFooter(void){
   int y;
   for(y=117;y<126;y++)DrawLine(2,y,237,y,A_REVERSE);
-  DrawStr(180,118,"ESC: Exit",A_NORMAL);
+  FontSetSys(F_4x6);
+  DrawStr(4,118,"MODE: Symbols | STO: Tab | ESC: Exit",A_NORMAL);
   /* AMS modifier indicators can overwrite both footer separators. */
   DrawLine(0,115,239,115,A_NORMAL);
   DrawLine(0,127,239,127,A_NORMAL);
@@ -205,126 +278,149 @@ static void blinkStatus(void){
   /* Do not paint over the AMS indicator while 2nd/Diamond is active.
      Restore the complete footer only once the modifier is consumed or unset. */
   if(!modifierHeld && !modifierLatched && footerNeedsRestore){
-    refreshFooter();
+    if(!symbolActive)refreshFooter();
     footerNeedsRestore=0;
   }
-  if(live)toggleCursor();
+  if(live && !symbolActive)toggleCursor();
 }
 static void newline(void){
   int i;
   cx=0;
   if(cy<ROWS-1){cy++;return;}
   /* Flush pending dirty rows before shifting physical framebuffer pixels. */
-  repaintRows();
-  hideCursor();
+  if(!symbolActive){repaintRows();hideCursor();}
   /* TI-92+ monochrome LCD: 240px / 8 = 30 bytes per scanline.
      Only y=17..112 is shifted; header and footer remain untouched. */
-  memmove((void *)((unsigned char *)LCD_MEM+17*30),
+  if(!symbolActive){memmove((void *)((unsigned char *)LCD_MEM+17*30),
           (const void *)((unsigned char *)LCD_MEM+23*30),90*30);
   memset((void *)((unsigned char *)LCD_MEM+107*30),0,6*30);
   /* Restore the two vertical border edges in the shifted region. */
   DrawLine(0,17,0,112,A_NORMAL);
-  DrawLine(239,17,239,112,A_NORMAL);
+  DrawLine(239,17,239,112,A_NORMAL);}
   for(i=0;i<ROWS-1;i++)memcpy(lines[i],lines[i+1],COLS+1);
   memset(lines[ROWS-1],0,COLS+1);
   dirty[ROWS-1]=1;
 }
-/* Minimal CSI parser. Ignore styling, handle cursor and erase commands.
-   State persists across NLTP frames. */
-static unsigned char ansiState=0;
-static unsigned short ansiArgs[2]={0,0};
-static unsigned char ansiArgIndex=0;
-static void markAll(void){allDirty=1;}
-static void eraseRow(int row,int start,int end){
-  int j;
-  if(row<0 || row>=ROWS)return;
-  if(start<0)start=0;
-  if(end>=COLS)end=COLS-1;
-  for(j=start;j<=end;j++)lines[row][j]=' ';
-  lines[row][COLS]=0;
-  dirty[row]=1;
-}
-static void eraseDisplay(unsigned short mode){
-  int i;
-  if(mode==2){for(i=0;i<ROWS;i++)eraseRow(i,0,COLS);cx=0;cy=0;markAll();}
-  else if(mode==0){eraseRow(cy,cx,COLS);for(i=cy+1;i<ROWS;i++)eraseRow(i,0,COLS);}
-  else if(mode==1){for(i=0;i<cy;i++)eraseRow(i,0,COLS);eraseRow(cy,0,cx);}
-}
-static void put(char c){
-  unsigned char u=(unsigned char)c;
-  if(ansiState==3){
-    if(u==7){ansiState=0;return;}
-    if(u==27){ansiState=4;return;}
-    return;
+  /* VT100/xterm subset: persistent parser, cell attributes and dirty rows. */
+  static unsigned char ansiState=0;
+  static unsigned short ansiArgs[8]={0};
+  static unsigned char ansiArgIndex=0;
+  static void markAll(void){allDirty=1;}
+  static void eraseRow(int row,int start,int end){
+    int j;if(row<0||row>=ROWS)return;
+    if(start<0)start=0;if(end>=COLS)end=COLS-1;
+    for(j=start;j<=end;j++){lines[row][j]=' ';inverse[row][j]=0;}
+    lines[row][COLS]=0;dirty[row]=1;
   }
-  if(ansiState==4){ansiState=(c=='\\')?0:3;return;}
-  if(ansiState==1){
-    if(c==']'){ansiState=3;return;}
-    ansiState=(c=='[')?2:0;
-    ansiArgs[0]=ansiArgs[1]=0;ansiArgIndex=0;ansiPrivate=0;
-    return;
+  static void eraseDisplay(unsigned short mode){
+    int i;
+    if(mode==2 || mode==3){for(i=0;i<ROWS;i++)eraseRow(i,0,COLS-1);}
+    else if(mode==0){eraseRow(cy,cx,COLS-1);for(i=cy+1;i<ROWS;i++)eraseRow(i,0,COLS-1);}
+    else if(mode==1){for(i=0;i<cy;i++)eraseRow(i,0,COLS-1);eraseRow(cy,0,cx);}
   }
-  if(ansiState==2){
-    unsigned short n=ansiArgs[0]?ansiArgs[0]:1;
-    if(c=='?' || c=='>' || c=='!' || c=='='){ansiPrivate=1;return;}
-    if((unsigned char)c>=0x20 && (unsigned char)c<=0x2F)return;
-    if((unsigned char)c>=0x40 && (unsigned char)c<=0x7E){
+  static void shiftRegion(int top,int bottom,int count,int down){
+    int i;if(top<0)top=0;if(bottom>=ROWS)bottom=ROWS-1;
+    if(top>bottom)return;
+    if(count>bottom-top+1)count=bottom-top+1;
+    if(down){for(i=bottom;i>=top+count;i--){memcpy(lines[i],lines[i-count],COLS+1);memcpy(inverse[i],inverse[i-count],COLS);}
+      for(i=top;i<top+count;i++){memset(lines[i],' ',COLS);lines[i][COLS]=0;memset(inverse[i],0,COLS);}}
+    else {for(i=top;i<=bottom-count;i++){memcpy(lines[i],lines[i+count],COLS+1);memcpy(inverse[i],inverse[i+count],COLS);}
+      for(i=bottom-count+1;i<=bottom;i++){memset(lines[i],' ',COLS);lines[i][COLS]=0;memset(inverse[i],0,COLS);}}
+    for(i=top;i<=bottom;i++)dirty[i]=1;
+  }
+  static void repaintRows(void);
+  static void indexDown(void){if(cy==scrollBottom){
+      if(scrollTop==0 && scrollBottom==ROWS-1){
+        /* Retain the proven fast LCD scroll for full-screen shell output. */
+        int i;if(!symbolActive){repaintRows();hideCursor();
+        memmove((void*)((unsigned char*)LCD_MEM+17*30),
+                (const void*)((unsigned char*)LCD_MEM+23*30),90*30);
+        memset((void*)((unsigned char*)LCD_MEM+107*30),0,6*30);
+        DrawLine(0,17,0,112,A_NORMAL);DrawLine(239,17,239,112,A_NORMAL);}
+        for(i=0;i<ROWS-1;i++){memcpy(lines[i],lines[i+1],COLS+1);memcpy(inverse[i],inverse[i+1],COLS);}
+        memset(lines[ROWS-1],' ',COLS);lines[ROWS-1][COLS]=0;
+        memset(inverse[ROWS-1],0,COLS);dirty[ROWS-1]=1;
+      }else shiftRegion(scrollTop,scrollBottom,1,0);
+    }else if(cy<ROWS-1)cy++;}
+  static void reverseIndex(void){if(cy==scrollTop)shiftRegion(scrollTop,scrollBottom,1,1);else if(cy>0)cy--;}
+  static void csiExecute(char c){
+    unsigned short a=ansiArgs[0],b=ansiArgs[1],n=a?a:1;int j;
+    if(ansiPrivate)return;
+    switch(c){
+      case 'A':cy=cy>=n?cy-n:0;break;
+      case 'B':cy=cy+n<ROWS?cy+n:ROWS-1;break;
+      case 'C':cx=cx+n<COLS?cx+n:COLS-1;break;
+      case 'D':cx=cx>=n?cx-n:0;break;
+      case 'E':cy=cy+n<ROWS?cy+n:ROWS-1;cx=0;break;
+      case 'F':cy=cy>=n?cy-n:0;cx=0;break;
+      case 'G':cx=n<=COLS?n-1:COLS-1;break;
+      case 'd':cy=n<=ROWS?n-1:ROWS-1;break;
+      case 'H':case 'f':cy=n<=ROWS?n-1:ROWS-1;cx=(b?b:1)<=COLS?(b?b:1)-1:COLS-1;break;
+      case 'J':eraseDisplay(a);break;
+      case 'K':if(a==0)eraseRow(cy,cx,COLS-1);else if(a==1)eraseRow(cy,0,cx);else if(a==2)eraseRow(cy,0,COLS-1);break;
+      case 'X':eraseRow(cy,cx,cx+n-1);break;
+      case '@':if(n>COLS-cx)n=COLS-cx;
+        for(j=COLS-1;j>=cx+(int)n;j--){lines[cy][j]=lines[cy][j-n];inverse[cy][j]=inverse[cy][j-n];}
+        for(j=cx;j<cx+(int)n;j++){lines[cy][j]=' ';inverse[cy][j]=0;}dirty[cy]=1;break;
+      case 'P':if(n>COLS-cx)n=COLS-cx;
+        for(j=cx;j<COLS-(int)n;j++){lines[cy][j]=lines[cy][j+n];inverse[cy][j]=inverse[cy][j+n];}
+        for(j=COLS-n;j<COLS;j++){lines[cy][j]=' ';inverse[cy][j]=0;}dirty[cy]=1;break;
+      case 'L':if(cy>=scrollTop && cy<=scrollBottom)shiftRegion(cy,scrollBottom,n,1);break;
+      case 'M':if(cy>=scrollTop && cy<=scrollBottom)shiftRegion(cy,scrollBottom,n,0);break;
+      case 'S':shiftRegion(scrollTop,scrollBottom,n,0);break;
+      case 'T':shiftRegion(scrollTop,scrollBottom,n,1);break;
+      case 's':savedCx=cx;savedCy=cy;break;
+      case 'u':cx=savedCx;cy=savedCy;break;
+      case 'r':scrollTop=n<=ROWS?n-1:0;scrollBottom=(b&&b<=ROWS)?b-1:ROWS-1;
+        if(scrollTop>=scrollBottom){scrollTop=0;scrollBottom=ROWS-1;}cx=cy=0;break;
+      case 'm':for(j=0;j<=ansiArgIndex;j++){
+          unsigned short v=ansiArgs[j];if(v==0||v==27)renditionInverse=0;
+          else if(v==7)renditionInverse=1;
+        }break;
+    }
+    if(c!='m')wrapPending=0;
+  }
+  static void put(char c){
+    unsigned char u=(unsigned char)c;
+    if(ansiState==5){ansiState=0;return;}
+    if(ansiState==3){if(u==7){ansiState=0;return;}if(u==27){ansiState=4;return;}return;}
+    if(ansiState==4){ansiState=(c=='\\')?0:3;return;}
+    if(ansiState==1){
       ansiState=0;
-      if(ansiPrivate)return;
-    }
-    if(c>='0' && c<='9'){
-      if(ansiArgs[ansiArgIndex]<999)ansiArgs[ansiArgIndex]=ansiArgs[ansiArgIndex]*10+(c-'0');
+      if(c=='(' || c==')' || c=='*' || c=='+'){ansiState=5;return;}
+      if(c==']'){ansiState=3;return;}
+      if(c=='['){ansiState=2;memset(ansiArgs,0,sizeof(ansiArgs));ansiArgIndex=0;ansiPrivate=0;return;}
+      if(c=='D'){indexDown();wrapPending=0;return;}
+      if(c=='E'){cx=0;indexDown();wrapPending=0;return;}
+      if(c=='M'){reverseIndex();wrapPending=0;return;}
+      if(c=='7'){savedCx=cx;savedCy=cy;return;}
+      if(c=='8'){cx=savedCx;cy=savedCy;wrapPending=0;return;}
       return;
     }
-    if(c==';'){if(ansiArgIndex<1)ansiArgIndex++;return;}
-    if(c=='A'){cy=(cy>=n)?cy-n:0;wrapPending=0;return;}
-    if(c=='B'){cy=(cy+n<ROWS)?cy+n:ROWS-1;wrapPending=0;return;}
-    if(c=='C'){cx=(cx+n<COLS)?cx+n:COLS-1;wrapPending=0;return;}
-    if(c=='D'){cx=(cx>=n)?cx-n:0;wrapPending=0;return;}
-    if(c=='H'||c=='f'){
-      unsigned short col=ansiArgs[1]?ansiArgs[1]:1;
-      cy=(n<=ROWS)?n-1:ROWS-1;
-      cx=(col<=COLS)?col-1:COLS-1;wrapPending=0;return;
+    if(ansiState==2){
+      if(c=='?'||c=='>'||c=='!'||c=='='){ansiPrivate=1;return;}
+      if(u>='0'&&u<='9'){unsigned short *p=&ansiArgs[ansiArgIndex];if(*p<999)*p=*p*10+c-'0';return;}
+      if(c==';'){if(ansiArgIndex<7)ansiArgIndex++;return;}
+      if(u>=0x20&&u<=0x2f)return;
+      if(u>=0x40&&u<=0x7e){ansiState=0;csiExecute(c);return;}
+      ansiState=0;return;
     }
-    if(c=='J'){eraseDisplay(ansiArgs[0]);return;}
-    if(c=='K'){
-      if(ansiArgs[0]==0)eraseRow(cy,cx,COLS);
-      else if(ansiArgs[0]==1)eraseRow(cy,0,cx);
-      else if(ansiArgs[0]==2)eraseRow(cy,0,COLS);
-      return;
-    }
-    return; /* SGR and unsupported CSI ignored. */
+    if(u==27){ansiState=1;return;}
+    if(c=='\r'){cx=0;wrapPending=0;return;}
+    if(c=='\n'){wrapPending=0;indexDown();return;}
+    if(c=='\b'){if(cx>0)cx--;wrapPending=0;return;}
+    if(c=='\t'){int next=(cx+8)&~7;while(cx<next && cx<COLS){lines[cy][cx]=' ';inverse[cy][cx++]=0;}dirty[cy]=1;return;}
+    if(u<32||u>126)return;
+    if(wrapPending){cx=0;indexDown();wrapPending=0;}
+    lines[cy][cx]=c;inverse[cy][cx]=renditionInverse;
+    lines[cy][COLS]=0;dirty[cy]=1;
+    if(cx==COLS-1)wrapPending=1;else cx++;
   }
-  if(u==27){ansiState=1;return;}
-  if(c=='\r'){cx=0;wrapPending=0;return;}
-  if(c=='\n'){
-    wrapPending=0;
-    newline();return;
-  }
-  if(c=='\b'){
-    if(cx>0)cx--;
-    wrapPending=0;
-    return;
-  }
-  if(c<32||c>126)return;
-  if(wrapPending){newline();wrapPending=0;}
-  if(cx>=COLS)newline();
-  {
-    int j;
-    // Fill gaps created by CSI cursor movement, without truncating text.
-    for(j=0;j<cx;j++)if(lines[cy][j]==0)lines[cy][j]=' ';
-    lines[cy][cx++]=c;
-    if(cx<COLS && lines[cy][cx]==0)lines[cy][cx]=0;
-    lines[cy][COLS]=0;
-  }
-  if(cx>=COLS){cx=COLS-1;wrapPending=1;}
-  dirty[cy]=1;
-}
 static void text(const char *s,unsigned char n){
   unsigned char i;
-  hideCursor();
+  if(!symbolActive)hideCursor();
   for(i=0;i<n;i++)put(s[i]);
-  repaintRows();
+  if(!symbolActive)repaintRows();
 }
 static void updateSessionTitle(const char *p,unsigned char n){
   unsigned char i,limit=n<26?n:26;
@@ -335,11 +431,11 @@ static void updateSessionTitle(const char *p,unsigned char n){
     char ch=p[i];title[10+i]=(ch>=32 && ch<=126)?ch:'?';
   }
   title[10+limit]=0;
-  hideCursor();
-  {int y;for(y=2;y<12;y++)DrawLine(2,y,218,y,A_REVERSE);}
+  if(!symbolActive)hideCursor();
+  if(!symbolActive){int y;for(y=2;y<12;y++)DrawLine(2,y,218,y,A_REVERSE);}
   strcpy(sessionTitle,title);
-  FontSetSys(F_6x8);DrawStr(5,3,sessionTitle,A_NORMAL);
-  if(live)toggleCursor();
+  if(!symbolActive){FontSetSys(F_6x8);DrawStr(5,3,sessionTitle,A_NORMAL);
+  if(live)toggleCursor();}
 }
 static void errorScreen(int rc,const char *stage){
   char msg[48];
@@ -369,10 +465,11 @@ static void runTerminal(void){
   int rc=0,opened=0,kind,cancelled=0;
   const char *stage="hello";
   oldFont=FontSetSys(F_6x8);
-  memset(lines,0,sizeof(lines));
+  memset(lines,0,sizeof(lines));memset(inverse,0,sizeof(inverse));
+  symbolActive=0;symbolPos=0;
   cx=0;cy=0;seq=0;keyHead=keyTail=0;droppedKeys=0;debugCode=0;exitRequested=0;
   ansiState=0;ansiPrivate=0;wrapPending=0;
-  ansiArgs[0]=ansiArgs[1]=0;ansiArgIndex=0;
+  memset(ansiArgs,0,sizeof(ansiArgs));ansiArgIndex=0;scrollTop=0;scrollBottom=ROWS-1;renditionInverse=0;
   modifierHeld=0;modifierLatched=0;footerNeedsRestore=0;
   ledOn=0;cursorOn=0;live=0;allDirty=0;memset(dirty,0,sizeof(dirty));
   drawUI();
@@ -444,7 +541,7 @@ static void runTerminal(void){
 #define USER_LEN 12
 typedef struct {char name[11],host[22],user[13],port[6],font[2],password[33];} NLProfile;
 
-static int nlSelected=0,nlMenu=0,nlRunning=1,nlHandDown=0;
+static int nlSelected=0,nlMenu=0,nlRunning=1;
 static unsigned char nlSavedFont;
 static int nlLinked=0;
 /* Native AMS custom CNF variable in the current folder. */
@@ -455,7 +552,7 @@ static NLDatabase nlDb;
 static unsigned short nlChecksum(void){const unsigned char *b=(const unsigned char*)&nlDb;unsigned short v=0x4e4c;unsigned int i;for(i=0;i<sizeof(nlDb)-sizeof(nlDb.checksum);i++)v=(unsigned short)((v<<1)|(v>>15))^b[i];return v;}
 /* AMS 2.09 custom variable API: FClose writes the CNF type trailer. */
 #define NL_TYPE "CNF"
-static void nlDefaults(void){int i;for(i=0;i<8;i++){if(!nlDb.entries[i].port[0])strcpy(nlDb.entries[i].port,"22");if(nlDb.entries[i].font[0]!='4' && nlDb.entries[i].font[0]!='6')strcpy(nlDb.entries[i].font,"4");}}
+static void nlDefaults(void){int i;for(i=0;i<8;i++){if(!nlDb.entries[i].port[0])strcpy(nlDb.entries[i].port,"22");if(nlDb.entries[i].font[0]!='4')strcpy(nlDb.entries[i].font,"4");}}
 static int nlSave(void){
  FILES fs;
  unsigned short wr,cl;
@@ -543,70 +640,48 @@ static void nlDashboard(void){
   if(q->host[0])nlTileLabel(x+3,y+33,q->host,13);
  }
  FontSetSys(F_6x8);
- nlFooter("F1-F8: Quick Launch | HAND Edit | APPS Menu");
+ nlFooter("F1-F8 Launch | MODE Edit | APPS Menu");
 }
-/* ASCII symbols: reliable across AMS revisions; F2 opens the picker. */
+/* ASCII symbols: MODE opens the same picker in editors and SSH. */
 static int nlPickSymbol(void){
- const char *symbols="!@#$%^&*()-_=+[]{};:'\"\\|,./<>?~`";
- int pos=0,n=strlen(symbols);short key;
- while(1){char b[60];nlFrame("INSERT ASCII SYMBOL");
-  DrawStr(9,25,"LEFT/RIGHT: Choose symbol",A_NORMAL);
-  sprintf(b,"Selected: %c     ASCII: %d",symbols[pos],(unsigned char)symbols[pos]);
-  DrawStr(9,51,b,A_NORMAL);DrawStr(9,75,"ENTER: Insert   ESC: Back",A_NORMAL);
-  while(!kbhit()){}key=ngetchx();
-  if(key==KEY_ESC)return -1;if(key==KEY_ENTER)return (unsigned char)symbols[pos];
-  if(key==KEY_LEFT)pos=(pos+n-1)%n;if(key==KEY_RIGHT)pos=(pos+1)%n;
- }
+  short key;
+  symbolPos=0;drawSymbolGrid();
+  while(1){
+    while(!kbhit()){}
+    key=ngetchx();
+    if(key==KEY_ESC)return -1;
+    if(key==KEY_ENTER)return (unsigned char)symbolChars[symbolPos];
+    symbolMove(key);
+  }
 }
 static int nlEditText(const char *label,char *value,int cap,int secret){char b[65];int len=strlen(value),done=0,visible=0;short k;
  if(len>=cap)len=cap-1;memcpy(b,value,len);b[len]=0;
- while(!done){int i;nlFrame(label);DrawStr(7,25,"ENTER Accept | ESC Cancel | F2 Symbols",A_NORMAL);
- FontSetSys(F_4x6);DrawStr(7,47,secret?"F1 Show/Hide | F2 Symbols":"F2 Symbols | BACKSPACE deletes",A_NORMAL);
+ while(!done){int i;nlFrame(label);DrawStr(7,25,"ENTER: OK  ESC: Back",A_NORMAL);
+ FontSetSys(F_4x6);DrawStr(7,47,secret?"F1: Show  MODE: Symbols":"MODE: Symbols  BS: Delete",A_NORMAL);
  DrawLine(7,63,231,63,A_NORMAL);DrawLine(7,81,231,81,A_NORMAL);
  DrawLine(7,63,7,81,A_NORMAL);DrawLine(231,63,231,81,A_NORMAL);
  FontSetSys(F_6x8);if(secret&&!visible){char stars[65];for(i=0;i<len;i++)stars[i]='*';stars[len]=0;DrawStr(12,69,stars,A_NORMAL);}else DrawStr(12,69,b,A_NORMAL);
  while(!kbhit()){}k=ngetchx();if(k==KEY_ESC)return 0;if(k==KEY_ENTER)break;
  if(k==KEY_F1 && secret){visible=!visible;}
- else if(k==KEY_F2){int sym=nlPickSymbol();if(sym>=32 && sym<=126 && len<cap-1){b[len++]=(char)sym;b[len]=0;}}
+ else if(k==266){int sym=nlPickSymbol();if(sym>=32 && sym<=126 && len<cap-1){b[len++]=(char)sym;b[len]=0;}}
  else if(k==8||k==257){if(len>0)b[--len]=0;}
  else if(k>=32&&k<=126&&len<cap-1){b[len++]=(char)k;b[len]=0;}
  }
  strcpy(value,b);return 1;
 }
-static int nlChooseFont(char *font){
- int choice=font[0]=='6'?1:0;short k;int old;
- while(1){
-  nlFrame("TERMINAL FONT");
-  FontSetSys(F_6x8);
-  DrawStr(9,20,choice==0?"> 4 - Smallest (default)":"  4 - Smallest (default)",A_NORMAL);
-  DrawStr(9,34,choice==1?"> 6 - Regular":"  6 - Regular",A_NORMAL);
-  DrawLine(8,49,230,49,A_NORMAL);
-  DrawStr(9,54,choice==0?"Size 4 terminal preview":"Size 6 terminal preview",A_NORMAL);
-  old=FontSetSys(choice==0?F_4x6:F_6x8);
-  DrawStr(9,68,"netlink@debian:~$ ls",A_NORMAL);
-  DrawStr(9,80,"Documents  Downloads  netlink",A_NORMAL);
-  DrawStr(9,92,"netlink@debian:~$ _",A_NORMAL);
-  FontSetSys(old);
-  nlFooter("UP/DOWN: Choose | ENTER: Save | ESC: Back");
-  while(!kbhit()){}k=ngetchx();
-  if(k==KEY_ESC)return 0;
-  if(k==KEY_UP||k==KEY_DOWN)choice=1-choice;
-  if(k==KEY_ENTER){font[0]=choice?'6':'4';font[1]=0;return 1;}
- }
-}
-static void nlEditor(void){static const char *labels[]={"Nickname","Host / IP","Username","Port","Terminal font","Password (Opt.)"};
- static const char fieldCodes[]="nhutfp";int idx=0,done=0;char temp[65];NLProfile *q=&nlDb.entries[nlSelected];
+static void nlEditor(void){static const char *labels[]={"Nickname","Host / IP","Username","Port","Password (Opt.)"};
+ static const char fieldCodes[]="nhutp";int idx=0,done=0;char temp[65];NLProfile *q=&nlDb.entries[nlSelected];
  while(!done){int i;short k;char b[64];nlFrame("EDIT SSH PROFILE");
- for(i=0;i<6;i++){const char *v="";if(i==0)v=q->name;else if(i==1)v=q->host;else if(i==2)v=q->user;else if(i==3)v=q->port;else if(i==4)v=q->font;else v="[Hidden]";
+ for(i=0;i<5;i++){const char *v="";if(i==0)v=q->name;else if(i==1)v=q->host;else if(i==2)v=q->user;else if(i==3)v=q->port;else v="[Hidden]";
  sprintf(b,"%c %s",i==idx?'>':' ',labels[i]);DrawStr(4,17+i*14,b,A_NORMAL);FontSetSys(F_4x6);DrawStr(127,19+i*14,v,A_NORMAL);FontSetSys(F_6x8);}
  nlFooter("UP/DOWN Field | ENTER Edit | ESC Done");
  while(!kbhit()){}k=ngetchx();if(k==KEY_ESC)break;
- if(k==KEY_UP)idx=(idx+5)%6;else if(k==KEY_DOWN)idx=(idx+1)%6;
- else if(k==KEY_ENTER){char *v;int cap;if(idx==0){v=q->name;cap=11;}else if(idx==1){v=q->host;cap=22;}else if(idx==2){v=q->user;cap=13;}else if(idx==3){v=q->port;cap=6;}else if(idx==4){v=q->font;cap=2;}else{v=temp;cap=33;strcpy(temp,q->password);}
+ if(k==KEY_UP)idx=(idx+4)%5;else if(k==KEY_DOWN)idx=(idx+1)%5;
+ else if(k==KEY_ENTER){char *v;int cap;if(idx==0){v=q->name;cap=11;}else if(idx==1){v=q->host;cap=22;}else if(idx==2){v=q->user;cap=13;}else if(idx==3){v=q->port;cap=6;}else{v=temp;cap=33;strcpy(temp,q->password);}
  {char before[65];strcpy(before,v);
- if((idx==4?nlChooseFont(v):nlEditText(labels[idx],v,cap,idx==5))){if(idx==5)strcpy(q->password,temp);
+ if(nlEditText(labels[idx],v,cap,idx==4)){if(idx==4)strcpy(q->password,temp);
  if((idx==1||idx==3) && strcmp(before,v)!=0)nlDb.trust[nlSelected][0]=0;if(!nlWrite(nlSelected,fieldCodes[idx],v)){nlNotice("SAVE FAILED","Local profile write failed","Check Stream mode");nlPause();}else nlFetch(nlSelected);}}
- if(idx==5)memset(temp,0,sizeof(temp));
+ if(idx==4)memset(temp,0,sizeof(temp));
  }
  }
  GKeyFlush();
@@ -787,14 +862,22 @@ static void nlAppsMenu(void){
   if(k==KEY_ENTER){if(selected==0){nlLoad();nlNotice("PROFILES","Local CNF refreshed","");nlPause();}
     else if(selected==1)nlNetworkDetails();else if(selected==2)nlWifiEditor();
     else if(selected==3)nlStaticEditor();
-    else if(selected==4){nlNotice("NETLINK","Manager v0.14 / ESP v1.16","SSH + WiFi control");nlPause();}
+    else if(selected==4){nlFrame("NETLINK | SPECIAL KEYS");
+      DrawStr(7,23,"MODE: Edit profile (home)",A_NORMAL);
+      DrawStr(7,36,"MODE: Symbols (text/SSH)",A_NORMAL);
+      DrawStr(7,49,"STO: TAB (SSH)",A_NORMAL);
+      DrawStr(7,62,"F1-F8: Launch / SSH keys",A_NORMAL);
+      DrawStr(7,75,"APPS: Settings",A_NORMAL);
+      DrawStr(7,88,"ESC: Back / Exit",A_NORMAL);
+      nlFooter("ENTER/ESC: Back");nlPause();}
     else return;}
  }
 }
-void _main(void){int i;short k;int menuOpen=0;nlSavedFont=FontSetSys(F_6x8);nlRunning=1;nlSelected=0;nlHandDown=0;nlLinked=0;seq=0;exitRequested=0;GKeyFlush();
+void _main(void){int i;short k;int menuOpen=0;nlSavedFont=FontSetSys(F_6x8);nlRunning=1;nlSelected=0;nlLinked=0;seq=0;exitRequested=0;GKeyFlush();
  nlLoad();nlDashboard();
- while(nlRunning){int hand=_keytest(RR_HAND)!=0;if(hand&&!nlHandDown&&!menuOpen){nlEditor();nlDashboard();}nlHandDown=hand;
+ while(nlRunning){
  if(!kbhit())continue;k=ngetchx();if(k==KEY_ESC){if(menuOpen){menuOpen=0;nlDashboard();}else nlRunning=0;continue;}
+ if(k==266){nlEditor();nlDashboard();continue;}
  if(k==KEY_APPS){nlAppsMenu();nlDashboard();continue;}
 
  if(k>=KEY_F1&&k<=KEY_F8){nlSelected=k-KEY_F1;nlConnect();nlDashboard();continue;}
