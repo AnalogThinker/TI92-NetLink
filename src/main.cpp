@@ -14,7 +14,7 @@ extern const uint8_t netlink_bin_end[];
 #include "libssh_esp32.h"
 #include <libssh/libssh.h>
 
-// TI92-NetLink v1.18.0: unified OLED/WebUI fork of transport test + retained Web UI uploader.
+// TI92-NetLink v1.18.1: unified OLED/WebUI fork of transport test + retained Web UI uploader.
 // Original v32 source is not modified.
 static volatile bool rawProbeEnabled=true;
 // Experimental SSH bridge: only the worker owns libssh session/channel.
@@ -50,6 +50,15 @@ static bool sshPushRx(uint8_t c){
   uint16_t next=(sshRxHead+1)%sizeof(sshRx);
   if(next!=sshRxTail){sshRx[sshRxHead]=c;sshRxHead=next;ok=true;}else sshRxDrops++;
   portEXIT_CRITICAL(&sshMux);return ok;
+}
+// Return available capacity, leaving one slot unused in the circular queue.
+// The SSH worker must never read more bytes than this capacity.
+static size_t sshRxFree(){
+  size_t freeBytes;
+  portENTER_CRITICAL(&sshMux);
+  freeBytes=(sshRxTail+sizeof(sshRx)-sshRxHead-1)%sizeof(sshRx);
+  portEXIT_CRITICAL(&sshMux);
+  return freeBytes;
 }
 static size_t sshPopRx(uint8_t *dst,size_t cap){
   size_t n=0;
@@ -179,16 +188,26 @@ static void sshWorker(void *){
        ssh_channel_request_shell(sshChannel)!=SSH_OK){
       Serial.printf("SSH PTY: %s\n",ssh_get_error(sshSession));sshCleanup();continue;
     }
-    sshClearQueues();sshIdentity=user+"@"+host;sshConnected=true;sshStop=false;sshManagerState=2;
+    sshClearQueues();
+    portENTER_CRITICAL(&sshMux);
+    sshRxDrops=0;sshTxDrops=0; // Per-session diagnostics, not lifetime totals.
+    portEXIT_CRITICAL(&sshMux);
+    sshIdentity=user+"@"+host;sshConnected=true;sshStop=false;sshManagerState=2;
     Serial.printf("[SSH] LIVE %s (56x16 PTY). Calculator is input/output.\n",sshIdentity.c_str());
     uint8_t buf[128];
     while(rawProbeEnabled && !sshStop && WiFi.status()==WL_CONNECTED &&
           ssh_channel_is_open(sshChannel) && !ssh_channel_is_eof(sshChannel)){
       size_t n=sshPopTx(buf,sizeof(buf));
       if(n && ssh_channel_write(sshChannel,buf,n)<0)break;
-      int r=ssh_channel_read_nonblocking(sshChannel,buf,sizeof(buf),0);
-      if(r<0)break;
-      for(int i=0;i<r;i++)sshPushRx(buf[i]);
+      // Backpressure: stop consuming the SSH channel when the calculator
+      // has not drained the RX queue. TCP/SSH will throttle the sender.
+      const size_t freeBytes=sshRxFree();
+      if(freeBytes){
+        const size_t readCap=freeBytes<sizeof(buf)?freeBytes:sizeof(buf);
+        int r=ssh_channel_read_nonblocking(sshChannel,buf,readCap,0);
+        if(r<0)break;
+        for(int i=0;i<r;i++)sshPushRx(buf[i]);
+      }
       vTaskDelay(pdMS_TO_TICKS(10));
     }
     Serial.printf("[SSH] Ended. RX drops=%lu TX drops=%lu\n",(unsigned long)sshRxDrops,(unsigned long)sshTxDrops);
@@ -245,7 +264,7 @@ void status(const String &s){
   state=s;Serial.println(s);
   if(!oledOK)return;
   oled.clearDisplay();oled.setTextColor(SSD1306_WHITE);oled.setTextSize(1);
-  oled.setCursor(0,0);oled.println("TI92-NetLink v1.18.0");
+  oled.setCursor(0,0);oled.println("TI92-NetLink v1.18.1");
   oled.drawLine(0,11,127,11,SSD1306_WHITE);
   oled.setCursor(0,19);oled.println("Calculator link");
   oled.setCursor(0,32);oled.println(s.substring(0,21));
@@ -743,7 +762,7 @@ String pageHead(const char *title){
     "<nav><a href='/'>Dashboard</a><a href='/network'>Network</a></nav><section>"+
     (title[0]?String("<h2>")+title+"</h2>":String(""));
 }
-String pageEnd(){return "</section><small>TI92-NetLink v1.18.0</small></html>";}
+String pageEnd(){return "</section><small>TI92-NetLink v1.18.1</small></html>";}
 const char* typeLabel(uint8_t t){
   switch(t){
     case 0x00:return "EXPR";case 0x04:return "LIST";case 0x06:return "MAT";
@@ -991,7 +1010,7 @@ void showHome(){
     if(ssid.length()>12)ssid=ssid.substring(0,11)+"~";
     String wifiFlag=connected?"Ok":showAp?"Ok":((uint32_t)(millis()-wifiBootAt)>20000UL && !wifiStarted?"X":((millis()/500)%2?"o":" "));
     oled.clearDisplay();oled.setTextColor(SSD1306_WHITE);oled.setTextSize(1);
-    oled.setCursor(0,0);oled.println("NetLink v1.18.0");
+    oled.setCursor(0,0);oled.println("NetLink v1.18.1");
     if(sshConnected && ((millis()/500UL)&1U))oled.fillCircle(124,4,3,SSD1306_WHITE);
     oled.setCursor(0,9);oled.print("WiFi: ");oled.println(connected?"Connected":showAp?"AP Active":"Offline");
     oled.setCursor(0,18);oled.print("SSID: ");oled.println(ssid);
@@ -1076,7 +1095,7 @@ void setup(){
   libssh_begin();
   BaseType_t sshTaskResult=xTaskCreatePinnedToCore(sshWorker,"sshWorker",24576,nullptr,2,&sshWorkerHandle,1);
   Serial.printf("SSH worker creation: %s\n",sshTaskResult==pdPASS?"OK":"FAILED");
-  Serial.println("TI92-NetLink v1.18.0 offline installer ready");
+  Serial.println("TI92-NetLink v1.18.1 offline installer ready");
   Serial.println("Serial console commands removed; diagnostics remain enabled.");
 }
 
