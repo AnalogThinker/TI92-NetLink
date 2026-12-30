@@ -99,11 +99,9 @@ On the browser, Navigate to the file transfer tab. You can now refresh the curre
 
 | Function | ESP32 GPIO / connection |
 |---|---|
-| TI TIP | GPIO4 → BSS138 LV1/HV1 → TIP |
-| TI RING | GPIO5 → BSS138 LV2/HV2 → RING |
+| TI TIP | GPIO4 → 330 Ohms → TIP |
+| TI RING | GPIO5 → 330 Ohms → RING |
 | TI SLEEVE | GND (common ground) |
-| BSS138 LV and HV supply | Both 3.3 V in tested prototype |
-| BSS138 GND | GND |
 | OLED SDA / SCL | GPIO8 / GPIO9 |
 | OLED VCC / GND | 3.3 V / GND |
 | Pushbutton | GPIO6 → button → GND |
@@ -112,7 +110,7 @@ On the browser, Navigate to the file transfer tab. You can now refresh the curre
 
 ### The breadboard prototype
 
-![ESP32-S3, BSS138 level shifter, button and OLED wired on a breadboard](media/02-hardware.jpg)
+![ESP32-S3, BSS138 level shifter (Optional), button and OLED wired on a breadboard](media/02-hardware.jpg)
 
 *This photograph shows the tested prototype. Follow the wiring table and [hardware notes](hardware/wiring.md), not wire colors alone.*
 
