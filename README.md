@@ -11,12 +11,11 @@
 *The TI-92 Plus and the ESP32-S3 NetLink prototype, connected over the original calculator link port.*
 
 ## 🎬 Video Demonstration
-
+ 
 [![TI92-NetLink Demo](https://img.youtube.com/vi/tj4V-K2Q5z4/maxresdefault.jpg)](https://www.youtube.com/watch?v=tj4V-K2Q5z4)
+ 
+▶️ **[Watch TI92-NetLink running SSH on a TI-92 Plus on YouTube](https://www.youtube.com/watch?v=tj4V-K2Q5z4)**
 
-*Click the image to watch TI92-NetLink running SSH on a TI-92 Plus.*
-
-## ✨ What it does
 
 - **SSH terminal:** connect from the TI-92 Plus (or Voyage 200) to Linux and homelab machines.
 - **Eight SSH profiles:** calculator-local profiles with F1–F8 quick launch and host-key approval.
