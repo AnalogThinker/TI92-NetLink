@@ -14,6 +14,7 @@
 
 [![TI92-NetLink Demo](https://img.youtube.com/vi/tj4V-K2Q5z4/maxresdefault.jpg)](https://www.youtube.com/watch?v=tj4V-K2Q5z4)
 
+*Click the image to watch TI92-NetLink running SSH on a TI-92 Plus.*
 
 ## ✨ What it does
 
@@ -54,9 +55,9 @@
 
 ### 2. Download the prebuilt firmware
 
-Open **[GitHub Releases](https://github.com/AnalogThinker/TI92-NetLink/releases)** and download the **v1.17.2 factory DIO binary**:
+Open **[GitHub Releases](https://github.com/AnalogThinker/TI92-NetLink/releases)** and download the **latest factory DIO binary**:
 
-`TI92-NetLink-v1.17.2-Factory-DIO.bin`
+`TI92-NetLink-v1.18.1-Factory-DIO.bin`
 
 This is a **complete merged firmware image**, including the ESP32 bootloader, custom partition table, NetLink firmware and bundled `netlink.9xz`. **Do not use PlatformIO's application-only `firmware.bin` for a blank chip.**
 
@@ -67,7 +68,7 @@ This is a **complete merged firmware image**, including the ESP32 bootloader, cu
 1. Connect the ESP32-S3 to your Windows/Linux/macOS computer with a **USB data cable**.
 2. Open **[ESPWebTool](https://esp.huhn.me/)** in Chrome or Edge.
 3. Click **Connect** and select the ESP32 serial port.
-4. Click **Add File**, select `TI92-NetLink-v1.17.2-Factory-DIO.bin`.
+4. Click **Add File**, select the downloaded bin file.
 5. Set flash address to **`0x0000`** (the merged image starts at zero).
 6. Click **Program**. Wait for **Done**, then reset or reconnect the ESP32.
 
