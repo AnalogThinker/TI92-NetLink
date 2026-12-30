@@ -152,3 +152,16 @@ Have a TI-92 Plus talking to a Raspberry Pi, Proxmox host, or Linux server? Shar
 - DISCLAIMER: I don't have the amount of time I had back in my TIGCC days, therefore A.I. (Copilot) has been involved heavily in the making of this release.
 - Compatibility Note: Voyage 200 is untested, but likely works out of the box. The regular Ti92 (non Plus) however is unlikely to work without a full rework of the Calculator companion app.
 
+
+### Calculator compatibility
+
+- **Calculator:** TI-92 Plus
+- **Tested AMS version:** 2.09
+- **Expected minimum AMS version:** 2.04 (not yet tested)
+- **Executable format:** Native GCC4TI NoStub (`.9xz`)
+- **Additional kernel:** Not required
+
+**Important:**
+AMS 2.03 and earlier have an 8 KB native executable limit.
+AMS 2.04–2.09 support approximately 24 KB.
+NetLink v4.4.6 is close to this limit and may not launch on older AMS versions. If encountering errors, make sure to update your AMS to 2.04 or above.
