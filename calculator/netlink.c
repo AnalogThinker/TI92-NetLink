@@ -2,10 +2,13 @@
 #define USE_TI92PLUS
 #define SAVE_SCREEN
 #include <tigcclib.h>
+
+#define NETLINK_CALC_VERSION "v4.4.6"
+#define NETLINK_COMPAT_ESP_VERSION "v1.18.0"
 #include <string.h>
 #include <stdio.h>
 
-/* NetLink terminal v4.4.3 experimental: VT cursor/erase/insert and fast scroll. */
+/* NetLink terminal v4.4.6 experimental: VT cursor/erase/insert and fast scroll. */
 #define COLS 56
 #define ROWS 16
 static unsigned char seq=0;
@@ -50,12 +53,55 @@ static unsigned char oldFont;
 static char sessionTitle[37]="NetLink Terminal";
 static unsigned char ansiPrivate=0;
 static unsigned char wrapPending=0;
+
+/* Alternate-screen state. Only one active alternate screen is required. */
+static unsigned char alternateActive=0;
+static char primaryLines[ROWS][COLS+1];
+static unsigned char primaryInverse[ROWS][COLS];
+static int primaryCx,primaryCy,primarySavedCx,primarySavedCy;
+static int primaryScrollTop,primaryScrollBottom;
+static unsigned char primaryWrap,primaryRendition;
+static void switchAlternate(int enable){
+  int r;
+  if(enable){
+    if(alternateActive)return;
+    memcpy(primaryLines,lines,sizeof(lines));
+    memcpy(primaryInverse,inverse,sizeof(inverse));
+    primaryCx=cx;primaryCy=cy;
+    primarySavedCx=savedCx;primarySavedCy=savedCy;
+    primaryScrollTop=scrollTop;primaryScrollBottom=scrollBottom;
+    primaryWrap=wrapPending;primaryRendition=renditionInverse;
+    alternateActive=1;
+    for(r=0;r<ROWS;r++){
+      memset(lines[r],' ',COLS);lines[r][COLS]=0;
+      memset(inverse[r],0,COLS);dirty[r]=1;
+    }
+    cx=cy=savedCx=savedCy=0;
+    scrollTop=0;scrollBottom=ROWS-1;
+    wrapPending=renditionInverse=0;
+  }else{
+    if(!alternateActive)return;
+    memcpy(lines,primaryLines,sizeof(lines));
+    memcpy(inverse,primaryInverse,sizeof(inverse));
+    cx=primaryCx;cy=primaryCy;
+    savedCx=primarySavedCx;savedCy=primarySavedCy;
+    scrollTop=primaryScrollTop;scrollBottom=primaryScrollBottom;
+    wrapPending=primaryWrap;renditionInverse=primaryRendition;
+    alternateActive=0;
+  }
+  /* Physical LCD is now stale. Redraw from the authoritative character grid. */
+  allDirty=1;
+  for(r=0;r<ROWS;r++)dirty[r]=1;
+}
+
 static const unsigned char ledOutline[8]={
   0x3C,0x42,0x81,0x81,0x81,0x81,0x42,0x3C
 };
 static const char symbolChars[]="!@#$%^&*()-_=+[]{};:'\"\\|,./<>?~`";
 #define SYMBOL_COLS 8
 static int symbolActive=0, symbolPos=0;
+/* Last confirmed symbol, retained only while the application runs. */
+static int lastSymbolPos=0;
 /* Popup paints once. Arrow movement only repaints the two changed cells. */
 static void paintLed(void);
 static void symbolCell(int i){
@@ -116,7 +162,7 @@ static void scanKeys(void){
   footerNeedsRestore=1;
   if(symbolActive){
     if(k==KEY_ENTER || k==KEY_ESC){
-      if(k==KEY_ENTER)enqueueKey((unsigned char)symbolChars[symbolPos]);
+      if(k==KEY_ENTER){lastSymbolPos=symbolPos;enqueueKey((unsigned char)symbolChars[symbolPos]);}
       symbolActive=0;
       allDirty=1;
       drawUI();
@@ -127,7 +173,7 @@ static void scanKeys(void){
   }
   if(k==KEY_ESC){exitRequested=1;return;}
   if(k==266){
-    symbolActive=1;symbolPos=0;
+    symbolActive=1;symbolPos=lastSymbolPos;
     hideCursor();drawSymbolGrid();
     return;
   }
@@ -345,7 +391,17 @@ static void newline(void){
   static void reverseIndex(void){if(cy==scrollTop)shiftRegion(scrollTop,scrollBottom,1,1);else if(cy>0)cy--;}
   static void csiExecute(char c){
     unsigned short a=ansiArgs[0],b=ansiArgs[1],n=a?a:1;int j;
-    if(ansiPrivate)return;
+    if(ansiPrivate){
+      /* DEC alternate-screen private modes, including Nano's 1049. */
+      if(c=='h' || c=='l'){
+        for(j=0;j<=ansiArgIndex;j++){
+          unsigned short mode=ansiArgs[j];
+          if(mode==47 || mode==1047 || mode==1049)
+            switchAlternate(c=='h');
+        }
+      }
+      return;
+    }
     switch(c){
       case 'A':cy=cy>=n?cy-n:0;break;
       case 'B':cy=cy+n<ROWS?cy+n:ROWS-1;break;
@@ -466,7 +522,7 @@ static void runTerminal(void){
   const char *stage="hello";
   oldFont=FontSetSys(F_6x8);
   memset(lines,0,sizeof(lines));memset(inverse,0,sizeof(inverse));
-  symbolActive=0;symbolPos=0;
+  symbolActive=0;symbolPos=0;alternateActive=0;
   cx=0;cy=0;seq=0;keyHead=keyTail=0;droppedKeys=0;debugCode=0;exitRequested=0;
   ansiState=0;ansiPrivate=0;wrapPending=0;
   memset(ansiArgs,0,sizeof(ansiArgs));ansiArgIndex=0;scrollTop=0;scrollBottom=ROWS-1;renditionInverse=0;
@@ -620,6 +676,7 @@ static void nlDashboard(void){
  int i,x,y;char id[5];
  nlFrame("NETLINK  |  SSH SESSIONS");
  FontSetSys(F_4x6);
+ DrawStr(207,4,NETLINK_CALC_VERSION,A_NORMAL);
  for(i=0;i<8;i++){
   NLProfile *q=&nlDb.entries[i];
   x=3+(i%4)*59;y=17+(i/4)*46;
@@ -645,12 +702,12 @@ static void nlDashboard(void){
 /* ASCII symbols: MODE opens the same picker in editors and SSH. */
 static int nlPickSymbol(void){
   short key;
-  symbolPos=0;drawSymbolGrid();
+  symbolPos=lastSymbolPos;drawSymbolGrid();
   while(1){
     while(!kbhit()){}
     key=ngetchx();
     if(key==KEY_ESC)return -1;
-    if(key==KEY_ENTER)return (unsigned char)symbolChars[symbolPos];
+    if(key==KEY_ENTER){lastSymbolPos=symbolPos;return (unsigned char)symbolChars[symbolPos];}
     symbolMove(key);
   }
 }
@@ -862,13 +919,20 @@ static void nlAppsMenu(void){
   if(k==KEY_ENTER){if(selected==0){nlLoad();nlNotice("PROFILES","Local CNF refreshed","");nlPause();}
     else if(selected==1)nlNetworkDetails();else if(selected==2)nlWifiEditor();
     else if(selected==3)nlStaticEditor();
-    else if(selected==4){nlFrame("NETLINK | SPECIAL KEYS");
-      DrawStr(7,23,"MODE: Edit profile (home)",A_NORMAL);
-      DrawStr(7,36,"MODE: Symbols (text/SSH)",A_NORMAL);
-      DrawStr(7,49,"STO: TAB (SSH)",A_NORMAL);
-      DrawStr(7,62,"F1-F8: Launch / SSH keys",A_NORMAL);
-      DrawStr(7,75,"APPS: Settings",A_NORMAL);
-      DrawStr(7,88,"ESC: Back / Exit",A_NORMAL);
+    else if(selected==4){
+      nlFrame("ABOUT NETLINK");
+      FontSetSys(F_4x6);
+      DrawStr(8,19,"Calculator application:",A_NORMAL);
+      DrawStr(104,19,NETLINK_CALC_VERSION,A_NORMAL);
+      DrawStr(8,30,"Compatible ESP32 firmware:",A_NORMAL);
+      DrawStr(124,30,NETLINK_COMPAT_ESP_VERSION,A_NORMAL);
+      DrawStr(8,41,"Terminal: xterm 56x16",A_NORMAL);
+      DrawStr(8,55,"MODE: Edit profile (home)",A_NORMAL);
+      DrawStr(8,65,"MODE: Symbols (text / SSH)",A_NORMAL);
+      DrawStr(8,75,"STO: TAB (SSH)",A_NORMAL);
+      DrawStr(8,85,"F1-F8: Launch / SSH keys",A_NORMAL);
+      DrawStr(8,95,"APPS: Settings  ESC: Back",A_NORMAL);
+      FontSetSys(F_6x8);
       nlFooter("ENTER/ESC: Back");nlPause();}
     else return;}
  }
