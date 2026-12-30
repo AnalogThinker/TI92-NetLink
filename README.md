@@ -60,15 +60,13 @@ Open **[GitHub Releases](https://github.com/AnalogThinker/TI92-NetLink/releases)
 
 This is a **complete merged firmware image**, including the ESP32 bootloader, custom partition table, NetLink firmware and bundled `netlink.9xz`. **Do not use PlatformIO's application-only `firmware.bin` for a blank chip.**
 
-> If the release is not visible yet, it has not been published. Build from source using the instructions below instead.
-
 ### 3. Flash from your browser
 
 1. Connect the ESP32-S3 to your Windows/Linux/macOS computer with a **USB data cable**.
 2. Open **[ESPWebTool](https://esp.huhn.me/)** in Chrome or Edge.
 3. Click **Connect** and select the ESP32 serial port.
-4. Click **Add File**, select the downloaded bin file.
-5. Set flash address to **`0x0000`** (the merged image starts at zero).
+4. Click **Add File**, select the downloaded release bin file.
+5. Leave flash address to its default **`0x0000`** (the merged image starts at zero).
 6. Click **Program**. Wait for **Done**, then reset or reconnect the ESP32.
 
 If the board cannot be reached, disconnect USB, hold **BOOT** while reconnecting, release BOOT and retry. A complete flash erase removes all saved settings; do it only if you intend a fresh installation.
@@ -77,7 +75,7 @@ If the board cannot be reached, disconnect USB, hold **BOOT** while reconnecting
 
 ### 4. Install the app on the calculator
 
-1. Connect the wired adapter to the TI-92 Plus and power both devices.
+1. Connect the wired adapter to the TI-92 Plus / Voyage 200 and power both devices.
 2. On the adapter, **long-press** the button to open the OLED menu.
 3. Short-press to highlight **Install NetLink**, then **long-press** to select it.
 4. The adapter temporarily enters File Transfer mode, checks `main\netlink`, installs it only if absent, and returns to its previous mode.
