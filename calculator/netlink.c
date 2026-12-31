@@ -1,14 +1,18 @@
 #define MIN_AMS 200
 #define USE_TI92PLUS
 #define SAVE_SCREEN
+/* Experimental GCC4TI NoStub ROM-call optimization. Uses a5 as jump-table base. */
+#define OPTIMIZE_ROM_CALLS
 #include <tigcclib.h>
 
-#define NETLINK_CALC_VERSION "v4.4.6"
+#define NETLINK_CALC_VERSION "v4.4.8"
 #define NETLINK_COMPAT_ESP_VERSION "v1.18.0"
 #include <string.h>
 #include <stdio.h>
 
-/* NetLink terminal v4.4.6 experimental: VT cursor/erase/insert and fast scroll. */
+/* NetLink calculator v4.4.8 experimental: size-focused source cleanup.
+ * Baseline: hardware-validated v4.4.6. Compile with GCC4TI -Os.
+ * Transport, ANSI parser, screen handling and configuration layout unchanged. */
 #define COLS 56
 #define ROWS 16
 static unsigned char seq=0;
@@ -179,7 +183,7 @@ static void scanKeys(void){
   }
   if(k==258){enqueueKey(9);return;}
     if(k>=KEY_F1 && k<=KEY_F8){
-      static const char *codes[8]={"\033OP","\033OQ","\033OR","\033OS","\033[15~","\033[17~","\033[18~","\033[19~"};
+      static const char *const codes[8]={"\033OP","\033OQ","\033OR","\033OS","\033[15~","\033[17~","\033[18~","\033[19~"};
       const char *p=codes[k-KEY_F1];while(*p)enqueueKey((unsigned char)*p++);return;
     }
   if(debugCode)return;
@@ -726,7 +730,7 @@ static int nlEditText(const char *label,char *value,int cap,int secret){char b[6
  }
  strcpy(value,b);return 1;
 }
-static void nlEditor(void){static const char *labels[]={"Nickname","Host / IP","Username","Port","Password (Opt.)"};
+static void nlEditor(void){static const char *const labels[]={"Nickname","Host / IP","Username","Port","Password (Opt.)"};
  static const char fieldCodes[]="nhutp";int idx=0,done=0;char temp[65];NLProfile *q=&nlDb.entries[nlSelected];
  while(!done){int i;short k;char b[64];nlFrame("EDIT SSH PROFILE");
  for(i=0;i<5;i++){const char *v="";if(i==0)v=q->name;else if(i==1)v=q->host;else if(i==2)v=q->user;else if(i==3)v=q->port;else v="[Hidden]";
@@ -883,16 +887,16 @@ static void nlWifiEditor(void){
  }
 }
 static void nlStaticEditor(void){
- const char *labels[]={"STATIC IP","GATEWAY","SUBNET MASK","DNS SERVER"};
- const char codes[]={'i','g','m','d'};
- char values[4][24],out[65],buf[65];unsigned char n=0;int i,dirty=0;short k;
+ static const char *const labels[]={"STATIC IP","GATEWAY","SUBNET MASK","DNS SERVER"};
+ static const char codes[]={'i','g','m','d'};
+ char values[4][24],out[65],buf[65];unsigned char n=0;int i;short k;
  for(i=0;i<4;i++){char f=codes[i];if(nlNetCommand('R',&f,1,out,&n)<0)return;out[n]=0;nlCopy(values[i],24,out,n);}
  while(1){nlFrame("STATIC NETWORK SETTINGS");
   for(i=0;i<4;i++){char b[60];sprintf(b,"%d: %s %.17s",i+1,labels[i],values[i]);DrawStr(9,22+i*19,b,A_NORMAL);}
   nlFooter("ENTER Save Static | D DHCP | ESC Cancel");
   while(!kbhit()){}k=ngetchx();
   if(k==KEY_ESC){buf[0]=0;nlReq('J',buf,1,out,&n);return;}
-  if(k>='1'&&k<='4'){i=k-'1';if(nlEditText(labels[i],values[i],sizeof(values[i]),0))dirty=1;}
+  if(k>='1'&&k<='4'){i=k-'1';nlEditText(labels[i],values[i],sizeof(values[i]),0);}
   if(k==KEY_ENTER||k=='d'||k=='D'){
     int useStaticMode=(k==KEY_ENTER),r;
     if(useStaticMode){for(i=0;i<4;i++){
@@ -907,7 +911,7 @@ static void nlStaticEditor(void){
  }
 }
 static void nlAppsMenu(void){
- const char *items[]={"Refresh profiles","Network details","Wi-Fi settings","Static IP / DHCP","About NetLink","Back"};
+ static const char *const items[]={"Refresh profiles","Network details","Wi-Fi settings","Static IP / DHCP","About NetLink","Back"};
  int selected=0,i;short k;
  while(1){nlFrame("NETLINK APPS");
   for(i=0;i<6;i++){char b[50];sprintf(b,"%c %s",selected==i?'>':' ',items[i]);DrawStr(9,20+i*15,b,A_NORMAL);}
@@ -937,10 +941,10 @@ static void nlAppsMenu(void){
     else return;}
  }
 }
-void _main(void){int i;short k;int menuOpen=0;nlSavedFont=FontSetSys(F_6x8);nlRunning=1;nlSelected=0;nlLinked=0;seq=0;exitRequested=0;GKeyFlush();
+void _main(void){short k;nlSavedFont=FontSetSys(F_6x8);nlRunning=1;nlSelected=0;nlLinked=0;seq=0;exitRequested=0;GKeyFlush();
  nlLoad();nlDashboard();
  while(nlRunning){
- if(!kbhit())continue;k=ngetchx();if(k==KEY_ESC){if(menuOpen){menuOpen=0;nlDashboard();}else nlRunning=0;continue;}
+ if(!kbhit())continue;k=ngetchx();if(k==KEY_ESC){nlRunning=0;continue;}
  if(k==266){nlEditor();nlDashboard();continue;}
  if(k==KEY_APPS){nlAppsMenu();nlDashboard();continue;}
 
